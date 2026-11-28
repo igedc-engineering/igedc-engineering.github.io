@@ -1021,6 +1021,124 @@ function j2g_exact(Jy,Jm,Jd){
 let editing=null, reportBusy=false;
 const formFields=['#eSource','#eActivity','#eStake','#eProject','#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes'];
 function reportPeriod(){ return {p_employee:Number($('#ePerson').value)||null,p_year:Number($('#eYear').value),p_month:Number($('#eMonth').value)}; }
+const deadlineDateFormat=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tehran'});
+let deadlineStatus=null,deadlineRequest=0,deadlineSaving=false,reportSubmitReady=false;
+function deadlinePeriod(){
+  const {p_year,p_month}=reportPeriod();
+  return {p_year,p_month};
+}
+
+function deadlinePeriodKey(period=deadlinePeriod()){
+  return `${period.p_year}/${period.p_month}`;
+}
+
+function tehranDeadlineInput(date,time){
+  const parts=asciiDigits(date.trim()).match(/^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/);
+  const clock=asciiDigits(time).match(/^([01]\d|2[0-3]):[0-5]\d$/);
+  if(!parts||!clock) throw new Error('تاریخ شمسی و ساعت تهران را کامل وارد کنید.');
+  const [year,month,day]=parts.slice(1).map(Number);
+  if(year<1300||year>1500||month<1||month>12||day<1||day>31) throw new Error('تاریخ مهلت معتبر نیست.');
+  const iso=j2g_exact(year,month,day);
+  if(persianParts(iso).some((part,index)=>part!==[year,month,day][index])) throw new Error('این تاریخ در تقویم شمسی معتبر نیست.');
+  return `${iso}T${clock[0]}:00`;
+}
+
+function applyReportDeadline(data,key,fillAdmin){
+  deadlineStatus={key,cutoff:data.deadline_at?Date.parse(data.deadline_at):null,
+    server:Date.parse(data.server_now),received:performance.now()};
+  if(fillAdmin&&state.role==='admin'){
+    const [day,time]=data.tehran_local?.split('T')||[];
+    $('#deadlineDate').value=day?persianParts(day).map(p=>String(p).padStart(2,'0')).join('/'):'';
+    $('#deadlineTime').value=time||'';
+    $('#deadlineClear').hidden=!day;
+  }
+  renderReportDeadline();
+}
+
+function renderReportDeadline(){
+  if(state.tab!=='form'||!['admin','expert'].includes(state.role)) return;
+  const matching=deadlineStatus?.key===deadlinePeriodKey()?deadlineStatus:null;
+  const remaining=matching?.cutoff==null?null:matching.cutoff-matching.server-(performance.now()-matching.received);
+  const expired=remaining!==null&&remaining<=0;
+  const summary=$('#deadlineSummary'), timer=$('#deadlineCountdown');
+  const message=matching?.error?'دریافت مهلت ممکن نشد. دوباره تلاش می‌شود.':
+    !matching?'در حال دریافت مهلت…':
+    remaining===null?'برای این دوره مهلتی تعیین نشده است.':
+    `${expired?'مهلت به پایان رسیده است':'پایان مهلت'} · ${deadlineDateFormat.format(matching.cutoff)} به وقت تهران`;
+  if(summary.textContent!==message) summary.textContent=message;
+  $('#reportDeadline').dataset.expired=String(expired);
+  timer.hidden=remaining===null||expired;
+  if(!timer.hidden){
+    const seconds=Math.ceil(remaining/1000);
+    const values=[Math.floor(seconds/86400),Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60];
+    timer.textContent=values.map((value,i)=>`${faN(value)} ${['روز','ساعت','دقیقه','ثانیه'][i]}`).join(' و ');
+  }
+  $('#eSubmitMonth').disabled=!reportSubmitReady||(state.role==='expert'&&(!matching||matching.error||expired));
+}
+
+async function loadReportDeadline(fillAdmin=false){
+  if(state.tab!=='form'||!['admin','expert'].includes(state.role)) return;
+  const period=deadlinePeriod(), key=deadlinePeriodKey(period), scope=state.demoScope;
+  if(deadlineStatus?.key!==key){
+    deadlineStatus=null;
+    if(state.role==='admin'){
+      $('#deadlineDate').value='';
+      $('#deadlineTime').value='';
+      $('#deadlineClear').hidden=true;
+      $('#deadlineFeedback').textContent='';
+    }
+  }
+  const request=++deadlineRequest;
+  const stillCurrent=()=>scope===state.demoScope&&request===deadlineRequest&&key===deadlinePeriodKey();
+  $('#deadlineForm').hidden=state.role!=='admin';
+  $('#deadlineSave').disabled=state.role!=='admin'||deadlineSaving||deadlineStatus?.key!==key;
+  renderReportDeadline();
+  try{
+    const data=await rpc('kpi_report_deadline',period);
+    if(stillCurrent()) applyReportDeadline(data,key,fillAdmin);
+  }catch(e){
+    if(stillCurrent()){
+      deadlineStatus={key,error:true};
+      if(state.role==='admin') $('#deadlineFeedback').textContent=e.message;
+      renderReportDeadline();
+    }
+  }finally{
+    if(stillCurrent()) $('#deadlineSave').disabled=deadlineSaving||Boolean(deadlineStatus?.error);
+  }
+}
+
+async function saveReportDeadline(clear=false){
+  if(state.role!=='admin'||deadlineSaving) return;
+  const feedback=$('#deadlineFeedback');
+  let timestamp=null;
+  try{
+    if(!clear) timestamp=tehranDeadlineInput($('#deadlineDate').value,$('#deadlineTime').value);
+  }catch(e){feedback.className='msg err';feedback.textContent=e.message;return;}
+  const period=deadlinePeriod(), key=deadlinePeriodKey(period), scope=state.demoScope;
+  ++deadlineRequest;
+  deadlineSaving=true;
+  $('#deadlineSave').disabled=$('#deadlineClear').disabled=true;
+  try{
+    const data=await rpc('kpi_set_report_deadline',{...period,p_tehran:timestamp});
+    if(scope!==state.demoScope||key!==deadlinePeriodKey()) return;
+    applyReportDeadline(data,key,true);
+    feedback.className='msg ok';
+    feedback.textContent=clear?'مهلت این دوره برداشته شد.':'مهلت این دوره ذخیره شد.';
+  }catch(e){
+    if(scope===state.demoScope&&key===deadlinePeriodKey()){
+      feedback.className='msg err';
+      feedback.textContent=e.message;
+    }
+  }finally{
+    if(scope===state.demoScope){
+      deadlineSaving=false;
+      $('#deadlineClear').disabled=false;
+      if(key!==deadlinePeriodKey()&&state.tab==='form') loadReportDeadline(true);
+      else $('#deadlineSave').disabled=false;
+    }
+  }
+}
+
 function clearEntry(){
   editing=null;
   for(const s of ['#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes','#eStake','#eProject']) $(s).value='';
@@ -1038,7 +1156,10 @@ async function runReport(action, extra, success){
       if(state.role==='admin') render();
       reportMsg(success);
     }catch(e){ reportMsg(success+' برای دریافت وضعیت جدید، صفحه را تازه کنید.',true); }
-  }catch(e){ reportMsg(e.message,true); }
+  }catch(e){
+    reportMsg(e.message,true);
+    if(action==='submit'&&state.role==='expert') loadReportDeadline();
+  }
   finally{ reportBusy=false; renderMyRows(); }
 }
 async function submitLog(){
@@ -1093,7 +1214,8 @@ function renderMyRows(){
   $('#eSubmit').textContent=editing?'ذخیرهٔ ویرایش':'ذخیرهٔ فعالیت';
   $('#eCancelEdit').hidden=!editing||locked;
   $('#eCancelEdit').disabled=reportBusy;
-  $('#eSubmitMonth').disabled=!editable||!rows.length||editing!==null;
+  reportSubmitReady=editable&&rows.length>0&&editing===null;
+  renderReportDeadline();
   $('#eReopen').hidden=state.role!=='admin'||!locked;
   $('#eReopen').disabled=reportBusy;
   if(!rows.length){ $('#myRows').innerHTML=emptyBox(eid?'فعالیتی برای این دوره ثبت نشده است.':'کارشناس را انتخاب کنید.'); return; }
@@ -1400,7 +1522,7 @@ function selectTab(tab){
   updateDemoUi();
   updateScopeNote();
   $('#filters').style.display=tab==='dash'||tab==='table'?'flex':'none';
-  if(tab==='form') renderMyRows();
+  if(tab==='form'){renderMyRows();loadReportDeadline(true);}
   if(tab==='catalog') {catMsg('');loadCatalog();}
   if(tab==='accounts') {accMsg('');loadAccounts();}
   if(tab==='scores') {$('#scoreMsg').textContent='';loadActivityScores();}
@@ -1440,6 +1562,9 @@ function resetUi(){
   $('#savePassword').textContent='ذخیره و ورود دوباره';
   if($('#passwordDialog').open) $('#passwordDialog').close();
   editing=null;reportBusy=false;
+  deadlineStatus=null;deadlineSaving=false;reportSubmitReady=false;++deadlineRequest;
+  $('#deadlineClear').disabled=false;
+  for(const id of ['deadlineSummary','deadlineCountdown','deadlineFeedback']) document.getElementById(id).textContent='';
   catalogSeq++;catalogRows=[];catalogBusy=false;$('#catKind').disabled=false;$('#catTable').textContent='';catMsg('');
   $('#catForm').reset();$('#catKind').value='personnel';$('#catStatus').value='all';$('#catSearch').value='';setCatalogFields();
   if($('#qualityDialog').open) $('#qualityDialog').close();
@@ -1523,7 +1648,17 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('#eSource').onchange=refreshActivities;
   $('#eActivity').onchange=updateHint;
   $('#eDocs').onchange=applySuggestedHours;
-  for(const sel of ['#ePerson','#eYear','#eMonth']) $(sel).onchange=()=>{ clearEntry(); reportMsg(''); renderMyRows(); };
+  for(const sel of ['#ePerson','#eYear','#eMonth']) $(sel).onchange=()=>{
+    clearEntry(); reportMsg(''); renderMyRows();
+    if(sel!=='#ePerson') loadReportDeadline(true);
+  };
+  $('#deadlineForm').onsubmit=e=>{e.preventDefault();saveReportDeadline();};
+  $('#deadlineClear').onclick=()=>{if(confirm('مهلت ارسال نهایی این دوره برداشته شود؟')) saveReportDeadline(true);};
+  setInterval(renderReportDeadline,1000);
+  setInterval(()=>{if(state.role==='expert'&&state.tab==='form') loadReportDeadline();},30000);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&state.role==='expert'&&state.tab==='form') loadReportDeadline();
+  });
   $('#eSubmit').onclick=submitLog;
   $('#eCancelEdit').onclick=()=>{ clearEntry(); renderMyRows(); };
   $('#eSubmitMonth').onclick=()=>{

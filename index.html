@@ -13,9 +13,9 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=bale17">
-<link rel="stylesheet" href="management.css?v=bale17">
-<link rel="stylesheet" href="industry.css?v=bale17">
+<link rel="stylesheet" href="style.css?v=deadline18">
+<link rel="stylesheet" href="management.css?v=deadline18">
+<link rel="stylesheet" href="industry.css?v=deadline18">
 </head>
 <body>
 
@@ -239,6 +239,22 @@
       </label>
       <label>توضیحات <input type="text" id="eNotes" placeholder="عنوان/توضیح (اختیاری)"></label>
     </div>
+    <section class="report-deadline" id="reportDeadline" aria-labelledby="deadlineTitle">
+      <h4 id="deadlineTitle">مهلت ارسال نهایی</h4>
+      <p id="deadlineSummary" role="status"></p>
+      <p id="deadlineCountdown" role="timer" aria-live="off" hidden></p>
+      <form id="deadlineForm" hidden>
+        <div class="formgrid">
+          <label>تاریخ شمسی <input id="deadlineDate" placeholder="۱۴۰۵/۰۹/۱۵" autocomplete="off" required></label>
+          <label>ساعت تهران <input id="deadlineTime" type="time" required></label>
+        </div>
+        <div class="actions">
+          <button class="primary" id="deadlineSave" type="submit">ذخیرهٔ مهلت</button>
+          <button class="ghost" id="deadlineClear" type="button" hidden>برداشتن مهلت</button>
+        </div>
+        <p id="deadlineFeedback" class="msg" role="status"></p>
+      </form>
+    </section>
     <p class="hint" id="reportState" aria-live="polite"></p>
     <p class="hint">قبل از ذخیره، ردیف مشابه، کدهای بایگانی‌شده و نفرساعت غیرعادی بررسی می‌شوند.</p>
     <div class="actions">
@@ -391,7 +407,7 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <article id="printReport" class="print-report" dir="rtl" aria-label="گزارش قابل چاپ"></article>
 
-<script src="config.js?v=bale17"></script>
-<script src="app.js?v=bale17"></script>
+<script src="config.js?v=deadline18"></script>
+<script src="app.js?v=deadline18"></script>
 </body>
 </html>
