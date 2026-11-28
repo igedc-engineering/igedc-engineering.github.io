@@ -13,9 +13,9 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=deadline18">
-<link rel="stylesheet" href="management.css?v=deadline18">
-<link rel="stylesheet" href="industry.css?v=deadline18">
+<link rel="stylesheet" href="style.css?v=backup19">
+<link rel="stylesheet" href="management.css?v=backup19">
+<link rel="stylesheet" href="industry.css?v=backup19">
 </head>
 <body>
 
@@ -255,6 +255,12 @@
         <p id="deadlineFeedback" class="msg" role="status"></p>
       </form>
     </section>
+    <section class="report-deadline monthly-backup" id="monthlyBackup" aria-labelledby="backupTitle" hidden>
+      <h4 id="backupTitle">پشتیبان ماهانه</h4>
+      <p class="hint">برای ماه و سال انتخاب‌شده، داده‌های همهٔ کارشناسان در یک فایل ذخیره می‌شود.</p>
+      <button class="ghost" id="downloadMonthlyBackup" type="button">دانلود پشتیبان (JSON)</button>
+      <p id="backupFeedback" class="msg" role="status"></p>
+    </section>
     <p class="hint" id="reportState" aria-live="polite"></p>
     <p class="hint">قبل از ذخیره، ردیف مشابه، کدهای بایگانی‌شده و نفرساعت غیرعادی بررسی می‌شوند.</p>
     <div class="actions">
@@ -407,7 +413,7 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <article id="printReport" class="print-report" dir="rtl" aria-label="گزارش قابل چاپ"></article>
 
-<script src="config.js?v=deadline18"></script>
-<script src="app.js?v=deadline18"></script>
+<script src="config.js?v=backup19"></script>
+<script src="app.js?v=backup19"></script>
 </body>
 </html>

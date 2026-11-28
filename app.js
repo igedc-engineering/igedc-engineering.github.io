@@ -1139,6 +1139,45 @@ async function saveReportDeadline(clear=false){
   }
 }
 
+async function downloadMonthlyBackup(){
+  if(state.role!=='admin') return;
+  const button=$('#downloadMonthlyBackup'), feedback=$('#backupFeedback');
+  if(button.disabled) return;
+  const {p_year,p_month}=deadlinePeriod(), scope=state.demoScope;
+  button.disabled=true;
+  feedback.className='msg';
+  feedback.textContent='در حال آماده‌سازی فایل…';
+  try{
+    const raw=await rpc('kpi_monthly_backup',{p_year,p_month});
+    if(scope!==state.demoScope||state.role!=='admin') return;
+    if(typeof raw!=='string') throw new Error('پاسخ پشتیبان معتبر نیست.');
+    const backup=JSON.parse(raw);
+    if(backup?.format!=='igedc-monthly-backup'||backup.period_year!==p_year||backup.period_month!==p_month||
+      !Array.isArray(backup.activity_logs)||!Array.isArray(backup.monthly_submissions)){
+      throw new Error('فایل با دورهٔ انتخابی هم‌خوانی ندارد.');
+    }
+    const month=String(p_month).padStart(2,'0');
+    const timestamp=new Date(backup.exported_at).toISOString().slice(0,19).replace(/[:T]/g,'-');
+    const url=URL.createObjectURL(new Blob([raw,'\n'],{type:'application/json;charset=utf-8'}));
+    const link=document.createElement('a');
+    link.href=url;
+    link.download=`igedc-backup-${p_year}-${month}_${timestamp}Z.json`;
+    link.hidden=true;
+    document.body.append(link);
+    try{link.click();}
+    finally{
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }
+    feedback.className='msg ok';
+    feedback.textContent=`فایل ${FA_MONTHS[p_month-1]} ${p_year} آماده شد · ${faN(backup.activity_logs.length)} فعالیت، ${faN(backup.monthly_submissions.length)} گزارش ماهانه`;
+  }catch(e){
+    if(scope===state.demoScope){feedback.className='msg err';feedback.textContent=e.message;}
+  }finally{
+    if(scope===state.demoScope) button.disabled=false;
+  }
+}
+
 function clearEntry(){
   editing=null;
   for(const s of ['#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes','#eStake','#eProject']) $(s).value='';
@@ -1522,7 +1561,11 @@ function selectTab(tab){
   updateDemoUi();
   updateScopeNote();
   $('#filters').style.display=tab==='dash'||tab==='table'?'flex':'none';
-  if(tab==='form'){renderMyRows();loadReportDeadline(true);}
+  if(tab==='form'){
+    $('#monthlyBackup').hidden=state.role!=='admin';
+    renderMyRows();
+    loadReportDeadline(true);
+  }
   if(tab==='catalog') {catMsg('');loadCatalog();}
   if(tab==='accounts') {accMsg('');loadAccounts();}
   if(tab==='scores') {$('#scoreMsg').textContent='';loadActivityScores();}
@@ -1564,6 +1607,9 @@ function resetUi(){
   editing=null;reportBusy=false;
   deadlineStatus=null;deadlineSaving=false;reportSubmitReady=false;++deadlineRequest;
   $('#deadlineClear').disabled=false;
+  $('#monthlyBackup').hidden=true;
+  $('#downloadMonthlyBackup').disabled=false;
+  $('#backupFeedback').textContent='';
   for(const id of ['deadlineSummary','deadlineCountdown','deadlineFeedback']) document.getElementById(id).textContent='';
   catalogSeq++;catalogRows=[];catalogBusy=false;$('#catKind').disabled=false;$('#catTable').textContent='';catMsg('');
   $('#catForm').reset();$('#catKind').value='personnel';$('#catStatus').value='all';$('#catSearch').value='';setCatalogFields();
@@ -1652,6 +1698,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     clearEntry(); reportMsg(''); renderMyRows();
     if(sel!=='#ePerson') loadReportDeadline(true);
   };
+  $('#downloadMonthlyBackup').onclick=downloadMonthlyBackup;
   $('#deadlineForm').onsubmit=e=>{e.preventDefault();saveReportDeadline();};
   $('#deadlineClear').onclick=()=>{if(confirm('مهلت ارسال نهایی این دوره برداشته شود؟')) saveReportDeadline(true);};
   setInterval(renderReportDeadline,1000);
