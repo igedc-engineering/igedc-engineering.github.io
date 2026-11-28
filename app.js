@@ -1139,12 +1139,13 @@ async function saveReportDeadline(clear=false){
   }
 }
 
-async function downloadMonthlyBackup(){
+async function downloadMonthlyBackup(format){
   if(state.role!=='admin') return;
-  const button=$('#downloadMonthlyBackup'), feedback=$('#backupFeedback');
-  if(button.disabled) return;
+  const buttons=[$('#downloadMonthlyBackup'),$('#downloadMonthlyBackupWord')];
+  const feedback=$('#backupFeedback');
+  if(buttons.some(button=>button.disabled)) return;
   const {p_year,p_month}=deadlinePeriod(), scope=state.demoScope;
-  button.disabled=true;
+  buttons.forEach(button=>{button.disabled=true;});
   feedback.className='msg';
   feedback.textContent='در حال آماده‌سازی فایل…';
   try{
@@ -1158,10 +1159,12 @@ async function downloadMonthlyBackup(){
     }
     const month=String(p_month).padStart(2,'0');
     const timestamp=new Date(backup.exported_at).toISOString().slice(0,19).replace(/[:T]/g,'-');
-    const url=URL.createObjectURL(new Blob([raw,'\n'],{type:'application/json;charset=utf-8'}));
+    const file=format==='docx'?createMonthlyBackupWord(backup,FA_MONTHS[p_month-1],SRC_FA):
+      new Blob([raw,'\n'],{type:'application/json;charset=utf-8'});
+    const url=URL.createObjectURL(file);
     const link=document.createElement('a');
     link.href=url;
-    link.download=`igedc-backup-${p_year}-${month}_${timestamp}Z.json`;
+    link.download=`igedc-backup-${p_year}-${month}_${timestamp}Z.${format}`;
     link.hidden=true;
     document.body.append(link);
     try{link.click();}
@@ -1174,7 +1177,7 @@ async function downloadMonthlyBackup(){
   }catch(e){
     if(scope===state.demoScope){feedback.className='msg err';feedback.textContent=e.message;}
   }finally{
-    if(scope===state.demoScope) button.disabled=false;
+    if(scope===state.demoScope) buttons.forEach(button=>{button.disabled=false;});
   }
 }
 
@@ -1608,7 +1611,7 @@ function resetUi(){
   deadlineStatus=null;deadlineSaving=false;reportSubmitReady=false;++deadlineRequest;
   $('#deadlineClear').disabled=false;
   $('#monthlyBackup').hidden=true;
-  $('#downloadMonthlyBackup').disabled=false;
+  $('#downloadMonthlyBackup').disabled=$('#downloadMonthlyBackupWord').disabled=false;
   $('#backupFeedback').textContent='';
   for(const id of ['deadlineSummary','deadlineCountdown','deadlineFeedback']) document.getElementById(id).textContent='';
   catalogSeq++;catalogRows=[];catalogBusy=false;$('#catKind').disabled=false;$('#catTable').textContent='';catMsg('');
@@ -1698,7 +1701,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
     clearEntry(); reportMsg(''); renderMyRows();
     if(sel!=='#ePerson') loadReportDeadline(true);
   };
-  $('#downloadMonthlyBackup').onclick=downloadMonthlyBackup;
+  $('#downloadMonthlyBackup').onclick=()=>downloadMonthlyBackup('json');
+  $('#downloadMonthlyBackupWord').onclick=()=>downloadMonthlyBackup('docx');
   $('#deadlineForm').onsubmit=e=>{e.preventDefault();saveReportDeadline();};
   $('#deadlineClear').onclick=()=>{if(confirm('مهلت ارسال نهایی این دوره برداشته شود؟')) saveReportDeadline(true);};
   setInterval(renderReportDeadline,1000);
