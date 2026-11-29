@@ -1327,32 +1327,67 @@ async function saveReportDeadline(clear=false){
   }
 }
 
+function backupPeriodId(year,month){
+  return `${year}-${String(month).padStart(2,'0')}`;
+}
+
+function backupMonthLabel(year,month){
+  return `${FA_MONTHS[month-1]} ${year.toLocaleString('fa-IR',{useGrouping:false})}`;
+}
+
 async function downloadMonthlyBackup(format){
   if(state.role!=='admin') return;
-  const buttons=[$('#downloadMonthlyBackup'),$('#downloadMonthlyBackupWord')];
+  const monthCount=$('#backupMonthCount');
+  const controls=[$('#downloadMonthlyBackup'),$('#downloadMonthlyBackupWord')];
+  if(monthCount) controls.push(monthCount);
   const feedback=$('#backupFeedback');
-  if(buttons.some(button=>button.disabled)) return;
+  if(controls.some(control=>control.disabled)) return;
   const {p_year,p_month}=deadlinePeriod(), scope=state.demoScope;
-  buttons.forEach(button=>{button.disabled=true;});
+  const months=format==='json'&&monthCount?monthCount.valueAsNumber:1;
+  const end=p_year*12+p_month-1, start=end-months+1;
+  if(!Number.isInteger(months)||months<1||start<1300*12){
+    feedback.className='msg err';
+    feedback.textContent='تعداد ماه‌ها را به‌صورت عدد صحیح وارد کنید. اولین ماه بازه باید فروردین ۱۳۰۰ یا بعد از آن باشد.';
+    return;
+  }
+  controls.forEach(control=>{control.disabled=true;});
   feedback.className='msg';
-  feedback.textContent='در حال آماده‌سازی فایل…';
   try{
-    const raw=await rpc('kpi_monthly_backup',{p_year,p_month});
-    if(scope!==state.demoScope||state.role!=='admin') return;
-    if(typeof raw!=='string') throw new Error('پاسخ پشتیبان معتبر نیست.');
-    const backup=JSON.parse(raw);
-    if(backup?.format!=='igedc-monthly-backup'||backup.period_year!==p_year||backup.period_month!==p_month||
-      !Array.isArray(backup.activity_logs)||!Array.isArray(backup.monthly_submissions)){
-      throw new Error('فایل با دورهٔ انتخابی هم‌خوانی ندارد.');
+    const rawMonths=[];
+    let backup, activityCount=0, submissionCount=0;
+    for(let offset=start;offset<=end;offset++){
+      const year=Math.floor(offset/12), month=offset%12+1;
+      feedback.textContent=`در حال دریافت ماه ${faN(offset-start+1)} از ${faN(months)}…`;
+      const raw=await rpc('kpi_monthly_backup',{p_year:year,p_month:month});
+      if(scope!==state.demoScope||state.role!=='admin') return;
+      if(typeof raw!=='string') throw new Error('پاسخ پشتیبان معتبر نیست.');
+      backup=JSON.parse(raw);
+      if(backup?.format!=='igedc-monthly-backup'||backup.period_year!==year||backup.period_month!==month||
+        !Array.isArray(backup.activity_logs)||!Array.isArray(backup.monthly_submissions)){
+        throw new Error('فایل با دورهٔ انتخابی هم‌خوانی ندارد.');
+      }
+      activityCount+=backup.activity_logs.length;
+      submissionCount+=backup.monthly_submissions.length;
+      rawMonths.push(raw);
     }
-    const month=String(p_month).padStart(2,'0');
-    const timestamp=new Date(backup.exported_at).toISOString().slice(0,19).replace(/[:T]/g,'-');
+    const firstYear=Math.floor(start/12), firstMonth=start%12+1;
+    const first=backupPeriodId(firstYear,firstMonth), last=backupPeriodId(p_year,p_month);
+    const exportedAt=months===1?new Date(backup.exported_at).toISOString():new Date().toISOString();
+    const timestamp=exportedAt.slice(0,19).replace(/[:T]/g,'-');
+    let json=rawMonths[0];
+    if(months>1){
+      const metadata={format:'igedc-period-backup',version:1,calendar:'solar-hijri',exported_at:exportedAt,
+        start_period:{year:firstYear,month:firstMonth},end_period:{year:p_year,month:p_month},month_count:months};
+      // Preserve each database snapshot verbatim, including numeric precision.
+      json=`${JSON.stringify(metadata,null,2).slice(0,-2)},\n  "periods": [\n${rawMonths.join(',\n')}\n  ]\n}`;
+    }
     const file=format==='docx'?createMonthlyBackupWord(backup,FA_MONTHS[p_month-1],SRC_FA):
-      new Blob([raw,'\n'],{type:'application/json;charset=utf-8'});
+      new Blob([json,'\n'],{type:'application/json;charset=utf-8'});
     const url=URL.createObjectURL(file);
     const link=document.createElement('a');
     link.href=url;
-    link.download=`igedc-backup-${p_year}-${month}_${timestamp}Z.${format}`;
+    const periodId=months===1?last:`${first}_to_${last}`;
+    link.download=`igedc-backup-${periodId}_${timestamp}Z.${format}`;
     link.hidden=true;
     document.body.append(link);
     try{link.click();}
@@ -1361,11 +1396,13 @@ async function downloadMonthlyBackup(format){
       setTimeout(()=>URL.revokeObjectURL(url),30000);
     }
     feedback.className='msg ok';
-    feedback.textContent=`فایل ${FA_MONTHS[p_month-1]} ${p_year} آماده شد · ${faN(backup.activity_logs.length)} فعالیت، ${faN(backup.monthly_submissions.length)} گزارش ماهانه`;
+    const lastLabel=backupMonthLabel(p_year,p_month);
+    const periodLabel=months===1?lastLabel:`${backupMonthLabel(firstYear,firstMonth)} تا ${lastLabel}`;
+    feedback.textContent=`فایل ${periodLabel} آماده شد · ${faN(activityCount)} فعالیت، ${faN(submissionCount)} گزارش ماهانه`;
   }catch(e){
     if(scope===state.demoScope){feedback.className='msg err';feedback.textContent=e.message;}
   }finally{
-    if(scope===state.demoScope) buttons.forEach(button=>{button.disabled=false;});
+    if(scope===state.demoScope) controls.forEach(control=>{control.disabled=false;});
   }
 }
 
@@ -1804,6 +1841,11 @@ function resetUi(){
   $('#deadlineClear').disabled=false;
   $('#monthlyBackup').hidden=true;
   $('#downloadMonthlyBackup').disabled=$('#downloadMonthlyBackupWord').disabled=false;
+  const backupMonthCount=$('#backupMonthCount');
+  if(backupMonthCount){
+    backupMonthCount.disabled=false;
+    backupMonthCount.value='1';
+  }
   $('#backupFeedback').textContent='';
   for(const id of ['deadlineSummary','deadlineCountdown','deadlineFeedback']) document.getElementById(id).textContent='';
   catalogSeq++;catalogRows=[];catalogBusy=false;$('#catKind').disabled=false;$('#catTable').textContent='';catMsg('');
