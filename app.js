@@ -156,6 +156,7 @@ async function loadAll(){
     $('#ePerson').disabled=role==='expert';
     fillSelect('#eStake',[{v:'',t:'—'},...stakeholders.filter(s=>s.active!==false).map(s=>({v:s.id,t:s.name_fa}))],initial?'':$('#eStake').value);
     fillSelect('#eProject',[{v:'',t:'—'},...projects.map(p=>({v:p.id,t:p.name_fa}))],initial?'':$('#eProject').value);
+    if(initial) fillReportSources();
     refreshActivities();
   }
   state.ready=true;
@@ -1118,6 +1119,31 @@ function renderTable(logs){
 }
 
 /* ================= فرم ورود ================= */
+const REPORT_SOURCES=[
+  {"v":"pargar","t":"پرگار (بررسی مدارک)"},
+  {"v":"pmis","t":"PMIS (بررسی مدارک)"},
+  {"v":"inquiry","t":"استعلام مهندسی"},
+  {"v":"meeting_mission_committee","t":"جلسات / مأموریت / کمیته"},
+  {"v":"procedure","t":"دستورالعمل"},
+  {"v":"gis","t":"فعالیت‌های GIS"},
+  {"v":"other","t":"سایر"}
+];
+const HIDDEN_EXPERT_SOURCES=new Set(['pargar','pmis']);
+function fillReportSources(selected=state.role==='admin'?'pargar':''){
+  const isExpert=state.role==='expert';
+  const options=REPORT_SOURCES.filter(option=>!isExpert||!HIDDEN_EXPERT_SOURCES.has(option.v));
+  fillSelect('#eSource',[{v:'',t:'انتخاب منبع ثبت'},...options],selected);
+  if(selected&&!options.some(option=>option.v===selected)){
+    const select=$('#eSource');
+    const original=REPORT_SOURCES.find(option=>option.v===selected);
+    const legacy=new Option(`${original?.t||selected} · منبع قبلی`,selected);
+    legacy.hidden=true;
+    legacy.disabled=true;
+    select.add(legacy);
+    select.value=selected;
+  }
+}
+
 function sourceActivities(src){
   const g=a=>a.general_fa, s=a=>a.specific_title;
   const rules={
@@ -1133,7 +1159,7 @@ function sourceActivities(src){
 }
 function refreshActivities(){
   const src=$('#eSource').value;
-  const list=sourceActivities(src);
+  const list=src?sourceActivities(src):[];
   fillSelect('#eActivity', list.map(a=>({v:String(a.id),
     t:(a.specific_title? `${a.general_fa} — ${a.specific_title}` : a.general_fa)})), list.length?String(list[0].id):'');
   updateHint();
@@ -1343,7 +1369,7 @@ async function downloadMonthlyBackup(format){
 function clearEntry(){
   editing=null;
   for(const s of ['#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes','#eStake','#eProject']) $(s).value='';
-  $('#eSource').value='pargar'; refreshActivities();
+  fillReportSources(); refreshActivities();
 }
 function reportMsg(text,error=false){ const el=$('#eMsg'); el.className='msg '+(error?'err':'ok'); el.textContent=text; }
 async function runReport(action, extra, success){
@@ -1365,7 +1391,9 @@ async function runReport(action, extra, success){
 }
 async function submitLog(){
   try{
+    const source=$('#eSource').value;
     const aid=Number($('#eActivity').value), hours=Number($('#eHours').value||0), docs=Number($('#eDocs').value||0);
+    if(!source||(state.role==='expert'&&editing===null&&HIDDEN_EXPERT_SOURCES.has(source))) throw new Error('منبع ثبت را انتخاب کنید.');
     if(!reportPeriod().p_employee || !aid) throw new Error('کارشناس و فعالیت را انتخاب کنید.');
     if(!Number.isFinite(hours)||hours<0||!Number.isInteger(docs)||docs<0||(hours===0&&docs===0)) throw new Error('نفرساعت یا تعداد معتبر وارد کنید.');
     const d=+$('#eDay').value, mo=+$('#eMon').value, yy=+$('#eYearD').value;
@@ -1376,7 +1404,7 @@ async function submitLog(){
       const [yd,md,dd]=persianParts(date);
       if(yd!==yy||md!==mo||dd!==d) throw new Error('تاریخ نامه معتبر نیست.');
     }
-    await reviewAndSave({activity_id:aid,source:$('#eSource').value,
+    await reviewAndSave({activity_id:aid,source,
       stakeholder_id:Number($('#eStake').value)||null,project_id:Number($('#eProject').value)||null,
       hours,doc_count:docs,letter_date:date,notes:$('#eNotes').value||null});
   }catch(e){ reportMsg(e.message,true); }
@@ -1388,7 +1416,7 @@ function persianParts(iso){
 }
 function editEntry(l){
   clearEntry(); editing=l.id;
-  $('#eSource').value=l.source; refreshActivities();
+  fillReportSources(l.source); refreshActivities();
   for(const [sel,list,id] of [['#eActivity',state.activities,l.activity_id],['#eStake',state.stakeholders,l.stakeholder_id],['#eProject',state.projects,l.project_id]]){
     if(id!=null && ![...$(sel).options].some(o=>Number(o.value)===id)){
       const item=list.find(i=>i.id===id);
@@ -1794,7 +1822,7 @@ function resetUi(){
   document.querySelectorAll('.chart,.kpi-v,.kpi-d,.kpi-count').forEach(el=>el.textContent='');
   document.querySelectorAll('.tabpane').forEach(p=>p.classList.remove('active'));
   for(const s of ['#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes']) $(s).value='';
-  $('#eSource').value='pargar';
+  fillSelect('#eSource',[{v:'',t:'انتخاب منبع ثبت'}],'');
   $('#roleForm').reset();
   $('#roleType').dispatchEvent(new Event('change'));
   $('#newAccountForm')?.reset(); $('#accountsTable').textContent=''; accMsg('');
