@@ -1174,11 +1174,14 @@ function activityEffort(a){
   return a.effort_score;
 }
 function updateHint(){
-  const a=currentActivity(); if(!a) { $('#eHint').textContent='—'; return; }
+  const hint=$('#eHint');
+  hint.hidden=state.role!=='admin';
+  if(hint.hidden){ hint.textContent=''; return; }
+  const a=currentActivity(); if(!a) { hint.textContent='—'; return; }
   let t=`💡 Effort: ${activityEffort(a)} · Value: ${a.value_score}`;
   if(a.avg_hours_doc) t+=` · میانگین ${a.avg_hours_doc} ساعت/مدرک`;
   if(a.avg_hours_doc && Number($('#eDocs').value)>0) t+=` → پیشنهاد ${fmt(Number($('#eDocs').value)*Number(a.avg_hours_doc))} نفرساعت`;
-  $('#eHint').textContent=t;
+  hint.textContent=t;
 }
 function applySuggestedHours(){
   const a=currentActivity();
