@@ -256,8 +256,13 @@
       </form>
     </section>
     <section class="report-deadline monthly-backup" id="monthlyBackup" aria-labelledby="backupTitle" hidden>
-      <h4 id="backupTitle">پشتیبان ماهانه</h4>
-      <p class="hint">برای ماه و سال انتخاب‌شده، داده‌های همهٔ کارشناسان در یک فایل ذخیره می‌شود.</p>
+      <h4 id="backupTitle">پشتیبان گزارش‌ها</h4>
+      <p class="hint" id="backupRangeHint">بازهٔ JSON به ماه و سال انتخاب‌شده در بالای فرم ختم می‌شود. گزارش Word برای همان ماه است.</p>
+      <div class="formgrid">
+        <label>تعداد ماه‌های پشتیبان JSON
+          <input id="backupMonthCount" type="number" min="1" step="1" value="1" required aria-describedby="backupRangeHint">
+        </label>
+      </div>
       <div class="backup-actions">
         <button class="ghost" id="downloadMonthlyBackup" type="button">دانلود پشتیبان (JSON)</button>
         <button class="ghost" id="downloadMonthlyBackupWord" type="button">دانلود گزارش (Word)</button>
@@ -418,6 +423,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=hint24"></script>
+<script src="app.js?v=backup25"></script>
 </body>
 </html>
