@@ -275,3 +275,32 @@ body[data-entry="bale"] .topbar nav.single-tab {
 .monthly-backup button { margin-block: 8px 4px; }
 
 .backup-actions { display:flex; flex-wrap:wrap; gap:8px; }
+
+.person-filter { position: relative; min-width: min(220px, 100%); }
+.person-filter > label { margin-block-end: 5px; }
+.person-filter > input { width: 100%; }
+.person-filter-options {
+  position: absolute;
+  z-index: 12;
+  inset: calc(100% + 4px) 0 auto;
+  max-height: min(280px, 45vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+.person-filter-options [role="option"] {
+  padding: 8px 12px;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.person-filter-options [aria-selected="true"] { font-weight: 800; color: var(--brand-dark, #14685e); }
+.person-filter-options [role="option"]:hover,.person-filter-options .is-highlighted { background: #e6f3ef; }
+.person-filter-options [aria-disabled="true"] { color: var(--muted); cursor: default; }
+@media (max-width: 768px) {
+  .filters .person-filter { grid-column: 1 / -1; }
+}

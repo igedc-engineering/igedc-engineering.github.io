@@ -13,9 +13,9 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=word20">
-<link rel="stylesheet" href="management.css?v=word20">
-<link rel="stylesheet" href="industry.css?v=word20">
+<link rel="stylesheet" href="style.css?v=person21">
+<link rel="stylesheet" href="management.css?v=person21">
+<link rel="stylesheet" href="industry.css?v=person21">
 </head>
 <body>
 
@@ -103,9 +103,12 @@
   <label>دپارتمان
     <select id="fDept"><option value="">همه</option></select>
   </label>
-  <label>کارشناس
-    <select id="fPerson"><option value="">همه</option></select>
-  </label>
+  <div class="person-filter" id="personFilter">
+    <label for="fPerson">کارشناس</label>
+    <input id="fPerson" type="text" role="combobox" aria-expanded="false" aria-controls="personFilterOptions"
+      aria-autocomplete="list" autocomplete="off" placeholder="همه · جست‌وجوی کارشناس">
+    <div id="personFilterOptions" class="person-filter-options" role="listbox" aria-label="کارشناسان" hidden></div>
+  </div>
   <button class="ghost" id="fReset">بازنشانی</button>
   <button type="button" class="primary" id="btnPrint" hidden>چاپ گزارش</button>
 </section>
@@ -416,8 +419,8 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <article id="printReport" class="print-report" dir="rtl" aria-label="گزارش قابل چاپ"></article>
 
-<script src="config.js?v=word20"></script>
-<script src="monthly-backup-word.js?v=word20"></script>
-<script src="app.js?v=word20"></script>
+<script src="config.js?v=person21"></script>
+<script src="monthly-backup-word.js?v=person21"></script>
+<script src="app.js?v=person21"></script>
 </body>
 </html>

@@ -172,6 +172,85 @@ function fillSelect(sel, items, val){
 const DEMO_MONTHS=[140501,140502,140503,140504,140505,140506];
 const dashboardData=()=>state.demo ? state.demoData : state;
 const demoPeriodLabel=m=>m===140506?'واقعی':'آزمایشی';
+let personOptions=[],visiblePersonOptions=[],personHighlight=-1;
+function personSearchKey(value){
+  return asciiDigits(String(value??'').normalize('NFKD')).toLowerCase()
+    .replace(/\p{M}/gu,'').replace(/[يى]/g,'ی').replace(/ك/g,'ک')
+    .replace(/[\u200c\u200d]/g,' ').trim();
+}
+
+function matchingPersonOptions(people,query){
+  const terms=personSearchKey(query).split(/\s+/).filter(Boolean);
+  return people.filter(option=>terms.every(term=>option.key.includes(term)));
+}
+
+function closePersonFilter(){
+  const input=$('#fPerson'), menu=$('#personFilterOptions');
+  input.value=personOptions.find(option=>option.id===state.person)?.label||'';
+  input.setAttribute('aria-expanded','false');
+  input.removeAttribute('aria-activedescendant');
+  menu.hidden=true;
+  menu.textContent='';
+  visiblePersonOptions=[];
+  personHighlight=-1;
+}
+
+function showPersonOptions(query=''){
+  const input=$('#fPerson'), menu=$('#personFilterOptions');
+  visiblePersonOptions=matchingPersonOptions([{id:'',label:'همه',key:'همه'},...personOptions],query);
+  menu.innerHTML=visiblePersonOptions.length?visiblePersonOptions.map(({id,label},i)=>
+    `<div id="personFilterOption${i}" role="option" aria-selected="${id===state.person}" data-person-index="${i}">${esc(label)}</div>`
+  ).join(''):'<div role="option" aria-disabled="true">کارشناسی پیدا نشد.</div>';
+  personHighlight=-1;
+  input.removeAttribute('aria-activedescendant');
+  input.setAttribute('aria-expanded','true');
+  menu.hidden=false;
+  menu.scrollTop=0;
+}
+
+function choosePerson(option){
+  if(!option) return;
+  state.person=option.id;
+  if(officialManagement()&&state.dept&&state.person&&option.department!==state.dept) state.dept='';
+  syncFilters();
+  render();
+}
+
+function setupPersonFilter(){
+  const input=$('#fPerson'), menu=$('#personFilterOptions');
+  const open=()=>{if(menu.hidden){showPersonOptions();input.select();}};
+  input.addEventListener('focus',open);
+  input.addEventListener('click',open);
+  input.addEventListener('input',()=>showPersonOptions(input.value));
+  input.addEventListener('blur',closePersonFilter);
+  menu.addEventListener('mousedown',event=>{if(event.target.closest('[data-person-index]')) event.preventDefault();});
+  menu.addEventListener('click',event=>{
+    const option=event.target.closest('[data-person-index]');
+    if(option) choosePerson(visiblePersonOptions[Number(option.dataset.personIndex)]);
+  });
+  input.addEventListener('keydown',event=>{
+    if(event.isComposing) return;
+    if(event.key==='Escape'&&!menu.hidden){
+      event.preventDefault();
+      closePersonFilter();
+    }else if(event.key==='Enter'&&!menu.hidden){
+      event.preventDefault();
+      choosePerson(visiblePersonOptions[personHighlight]||(visiblePersonOptions.length===1?visiblePersonOptions[0]:null));
+    }else if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+      event.preventDefault();
+      if(menu.hidden) showPersonOptions();
+      if(!visiblePersonOptions.length) return;
+      const options=menu.querySelectorAll('[data-person-index]'), last=visiblePersonOptions.length-1;
+      options[personHighlight]?.classList.remove('is-highlighted');
+      personHighlight=event.key==='ArrowDown'?Math.min(personHighlight+1,last):personHighlight<0?last:Math.max(0,personHighlight-1);
+      const active=options[personHighlight];
+      active.classList.add('is-highlighted');
+      input.setAttribute('aria-activedescendant',active.id);
+      active.scrollIntoView({block:'nearest'});
+    }
+  });
+}
+
 function fillDashboardFilters(){
   const {logs,personnel}=dashboardData();
   const months=state.demo?DEMO_MONTHS:state.role==='management'?managementPeriods():[...new Set(logs.map(periodKey))].sort((a,b)=>a-b);
@@ -180,7 +259,12 @@ function fillDashboardFilters(){
   fillSelect('#fMonth',(months.length?months:[state.month]).map(m=>({v:m,t:`${FA_MONTHS[m%100-1]} ${Math.floor(m/100)}${state.demo?' — '+demoPeriodLabel(m):''}`})),state.month);
   const depts=[...new Set(personnel.map(p=>p.department.name_fa))].sort();
   fillSelect('#fDept',[{v:'',t:'همه'},...depts.map(d=>({v:d,t:d}))],state.dept);
-  fillSelect('#fPerson',[{v:'',t:'همه'},...personnel.map(p=>({v:p.id,t:p.employee_no?`${p.name_en} (${p.employee_no})`:p.name_en}))],state.person);
+  personOptions=personnel.map(p=>({
+    id:String(p.id),label:p.employee_no?`${p.name_en} (${p.employee_no})`:p.name_en,
+    key:personSearchKey(`${p.name_en} ${p.employee_no??''}`),department:p.department.name_fa
+  }));
+  if(state.person&&!personOptions.some(option=>option.id===state.person)) state.person='';
+  closePersonFilter();
 }
 function updateScopeNote(){
   const box=$('#scopeNote'), depts=state.deptScope?.departments;
@@ -1550,7 +1634,7 @@ async function reviewAndSave(entry){
 function syncFilters(){ // حفظ مقادیر بعد از reload
   $('#fMonth').value=String(state.month);
   $('#fDept').value=state.dept;
-  $('#fPerson').value=state.person;
+  closePersonFilter();
 }
 
 function selectTab(tab){
@@ -1602,6 +1686,8 @@ async function startApp(){
 }
 function resetUi(){
   Object.assign(state,{role:null,employeeId:null,employeeNo:null,mustChangePassword:false,ready:false,tab:null,demo:false,demoData:null,realFilters:null,demoScope:Symbol(),projectLoad:null,deptScope:null,month:null,dept:'',person:'',logs:[],personnel:[],activities:[],activityScoreMap:[],activityScores:[],stakeholders:[],projects:[],submissions:[]});
+  personOptions=[];
+  closePersonFilter();
   $('#appRoot').classList.remove('force-password');
   $('#cancelPassword').hidden=false;
   $('#passwordTitle').textContent='تغییر رمز عبور';
@@ -1685,14 +1771,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     }
     render();
   };
-  $('#fPerson').onchange=e=>{
-    state.person=e.target.value;
-    if(officialManagement()&&state.dept&&state.person){
-      const person=state.personnel.find(p=>String(p.id)===state.person);
-      if(person?.department.name_fa!==state.dept){state.dept='';syncFilters();}
-    }
-    render();
-  };
+  setupPersonFilter();
   $('#fReset').onclick=()=>{ state.dept=''; state.person=''; syncFilters(); render(); };
   $('#eSource').onchange=refreshActivities;
   $('#eActivity').onchange=updateHint;
