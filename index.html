@@ -13,9 +13,9 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=person21">
-<link rel="stylesheet" href="management.css?v=person21">
-<link rel="stylesheet" href="industry.css?v=person21">
+<link rel="stylesheet" href="style.css?v=value22">
+<link rel="stylesheet" href="management.css?v=value22">
+<link rel="stylesheet" href="industry.css?v=value22">
 </head>
 <body>
 
@@ -161,8 +161,13 @@
     </div>
     <details class="card c3" id="valueEffortDetails" open>
       <summary>تحلیل ارزش و تلاش</summary>
-      <div class="card"><div class="chart-heading"><h3>Value در مقابل Effort <span class="hint">(حجم = نفرساعت · تعداد در راهنما)</span></h3>
-        <label class="chart-view-control"><span>نوع نمودار</span><select id="chVEView" data-chart-view aria-label="نوع نمودار ارزش و تلاش" aria-controls="chVE"><option value="pie">دایره‌ای</option><option value="bar">میله‌ای</option><option value="bubble" selected>حبابی</option></select></label></div>
+      <div class="card ve-monthly">
+        <h3>روند ماهانهٔ Value در مقابل Effort</h3>
+        <div id="chVEMonthly" class="chart"></div>
+        <p class="hint">مجموع امتیاز فعالیت‌های هر ماه در محدودهٔ واحد و کارشناس انتخاب‌شده محاسبه می‌شود. میلهٔ نسبت با محور سمت راست خوانده می‌شود.</p>
+      </div>
+      <div class="card ve-breakdown"><div class="chart-heading"><h3>جزئیات ماه انتخاب‌شده <span class="hint">· توزیع نفرساعت در گروه‌های Value و Effort</span></h3>
+        <label class="chart-view-control"><span>نوع نمودار</span><select id="chVEView" data-chart-view aria-label="نوع نمودار ارزش و تلاش" aria-controls="chVE"><option value="pie">دایره‌ای</option><option value="bar" selected>میله‌ای</option><option value="bubble">حبابی</option></select></label></div>
       <div id="chVE" class="chart"></div></div>
       <div class="card c3"><h3>اولویت‌بندی ارزش و تلاش</h3>
       <p class="hint">Value: امتیاز ۵ تا ۷ «بالا» و ۱ تا ۴ «پایین»؛ Effort: امتیاز ۶ تا ۱۰ «بالا» و ۱ تا ۵ «پایین» است. سهم هر بخش از کل نفرساعت همین فیلتر محاسبه می‌شود؛ پیشنهادها برای بازبینی فعالیت‌اند، نه رتبه‌بندی افراد.</p>
@@ -419,8 +424,8 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <article id="printReport" class="print-report" dir="rtl" aria-label="گزارش قابل چاپ"></article>
 
-<script src="config.js?v=person21"></script>
-<script src="monthly-backup-word.js?v=person21"></script>
-<script src="app.js?v=person21"></script>
+<script src="config.js?v=value22"></script>
+<script src="monthly-backup-word.js?v=value22"></script>
+<script src="app.js?v=value22"></script>
 </body>
 </html>

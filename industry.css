@@ -304,3 +304,26 @@ body[data-entry="bale"] .topbar nav.single-tab {
 @media (max-width: 768px) {
   .filters .person-filter { grid-column: 1 / -1; }
 }
+
+#valueEffortDetails .ve-monthly,
+#valueEffortDetails .ve-breakdown { grid-column: 1 / -1; }
+#valueEffortDetails[data-management="true"] .ve-breakdown {
+  margin-block-start: 18px;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--line);
+}
+.ve-trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-block: 4px 10px;
+  font-size: 12px;
+}
+.ve-trend-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.ve-trend-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.ve-trend-scroll { overflow-x: auto; direction: ltr; }
+.ve-trend-svg { display: block; width: 100%; height: auto; max-height: 320px; }
+.ve-trend-svg text { font-family: inherit; font-size: 12px; fill: #436168; }
+.ve-trend-svg text[fill="#8b4a12"] { fill: #8b4a12; }
+.ve-trend-svg .ve-bar-label { font-size: 11px; fill: #173c45; font-weight: 700; }
+.ve-trend-svg .ve-selected-month { fill: #095851; font-weight: 800; }

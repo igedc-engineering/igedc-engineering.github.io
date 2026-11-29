@@ -560,6 +560,79 @@ function renderSelectableChart(id,rows,options={}){
   target.innerHTML=html;
 }
 
+function monthlyValueEffort(logs,periods){
+  const totals=new Map();
+  for(const log of logs){
+    const value=Number(log.activity?.value_score);
+    const effort=Number(log.activity?.effort_score);
+    const count=countOf(log);
+    if(!Number.isFinite(value)||value<=0||!Number.isFinite(effort)||effort<=0||count<=0) continue;
+    const key=periodKey(log);
+    const row=totals.get(key)||{value:0,effort:0};
+    row.value+=value*count;
+    row.effort+=effort*count;
+    totals.set(key,row);
+  }
+  return periods.map(key=>{
+    const total=totals.get(key);
+    return {key,value:total?.value??null,effort:total?.effort??null,
+      ratio:total?.effort>0?total.value/total.effort:null};
+  });
+}
+
+function valueEffortChart(data,selectedMonth,demo){
+  if(!data.some(row=>row.value!==null)) return emptyBox('برای محدودهٔ انتخاب‌شده فعالیت امتیازدار وجود ندارد.');
+  const ratioFormat=new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3});
+  const yearFormat=new Intl.NumberFormat('fa-IR',{useGrouping:false});
+  const series=[
+    {key:'value',label:'مجموع Value',color:'#168377',format:faN},
+    {key:'effort',label:'مجموع Effort',color:'#375f86',format:faN},
+    {key:'ratio',label:'Value ÷ Effort',color:'#ae681e',format:value=>ratioFormat.format(value)}
+  ];
+  const upper=(max,minimum)=>Math.max(minimum,max<=4?Math.ceil(max*4)/4:Math.ceil(max/4)*4);
+  const scoreMax=upper(Math.max(...data.map(row=>Math.max(row.value??0,row.effort??0))),1);
+  const ratioMax=upper(Math.max(...data.map(row=>row.ratio??0)),1);
+  const left=65,right=60,width=Math.max(520,data.length*140+left+right);
+  const top=34,bottom=225,height=285;
+  const step=(width-left-right)/data.length;
+  const barWidth=34, gap=8;
+  const legend=series.map(({label,color})=>`<span><i aria-hidden="true" style="background:${color}"></i>${label}</span>`).join('');
+  const grid=Array.from({length:5},(_,index)=>{
+    const part=index/4, y=bottom-(bottom-top)*part;
+    return `<line x1="${left}" x2="${width-right}" y1="${y}" y2="${y}" stroke="#dce7e6"/>`+
+      `<text x="${left-9}" y="${y+4}" text-anchor="end">${faN(scoreMax*part)}</text>`+
+      `<text x="${width-right+9}" y="${y+4}" text-anchor="start" fill="#8b4a12">${ratioFormat.format(ratioMax*part)}</text>`;
+  }).join('');
+  const columns=data.map((row,index)=>{
+    const center=left+(index+0.5)*step;
+    const month=FA_MONTHS[row.key%100-1], year=yearFormat.format(Math.floor(row.key/100));
+    const monthInfo=demo?`${year} · ${demoPeriodLabel(row.key)}`:year;
+    const bars=series.map(({key,label,color,format},i)=>{
+      const value=row[key];
+      if(value===null) return '';
+      const limit=key==='ratio'?ratioMax:scoreMax;
+      const h=(bottom-top)*value/limit;
+      const x=center+(i-1)*(barWidth+gap)-barWidth/2;
+      const y=bottom-h;
+      return `<rect x="${x}" y="${y}" width="${barWidth}" height="${h}" rx="3" fill="${color}">`+
+        `<title>${month} ${year} · ${label}: ${format(value)}</title></rect>`+
+        `<text x="${x+barWidth/2}" y="${y-5}" text-anchor="middle" class="ve-bar-label">${format(value)}</text>`;
+    }).join('');
+    const missing=row.value===null?`<text x="${center}" y="${bottom-12}" text-anchor="middle">بدون داده</text>`:'';
+    const marked=row.key===selectedMonth?' class="ve-selected-month"':'';
+    return `<g>${bars}${missing}<text x="${center}" y="${bottom+21}" text-anchor="middle"${marked}>${month}</text>`+
+      `<text x="${center}" y="${bottom+38}" text-anchor="middle" direction="rtl">${monthInfo}</text></g>`;
+  }).join('');
+  const description=data.map(row=>{
+    const period=`${FA_MONTHS[row.key%100-1]} ${yearFormat.format(Math.floor(row.key/100))}`;
+    return row.value===null?`${period}: بدون داده`:`${period}: ${series.map(metric=>`${metric.label} ${metric.format(row[metric.key])}`).join('، ')}`;
+  }).join('؛ ');
+  return `<div class="ve-trend-legend">${legend}</div><div class="ve-trend-scroll" tabindex="0" aria-label="پیمایش نمودار ماهانه">`+
+    `<svg class="ve-trend-svg" viewBox="0 0 ${width} ${height}" style="min-width:${width}px" direction="ltr" role="img" aria-label="روند ماهانهٔ Value و Effort">`+
+    `<desc>${esc(description)}</desc><text x="${left}" y="14" text-anchor="start">مجموع امتیازها</text>`+
+    `<text x="${width-right}" y="14" text-anchor="end" fill="#8b4a12">نسبت</text>${grid}${columns}</svg></div>`;
+}
+
 function render(){
   updateDemoUi();
   updateScopeNote();
@@ -625,6 +698,8 @@ function render(){
   renderSelectableChart('chDept',deptData,{barOptions:{labelW:240,rowH:38}});
 
   // ---- Value-Effort ----
+  const vePeriods=state.demo?DEMO_MONTHS:[...new Set([...data.logs,...data.submissions].map(periodKey))].sort((a,b)=>a-b);
+  $('#chVEMonthly').innerHTML=valueEffortChart(monthlyValueEffort(allMonth,vePeriods),state.month,state.demo);
   const veAgg={};
   logs.forEach(l=>{ if(!l.activity) return;
     const deptId=l.employee?.department?.id||'',deptName=l.employee?.department?.name_fa||'';

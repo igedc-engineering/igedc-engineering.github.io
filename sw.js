@@ -1,17 +1,17 @@
 /* Service Worker — داشبورد عملکرد معاونت مهندسی */
 'use strict';
 
-const CACHE_NAME = 'engkpi-shell-v21';
+const CACHE_NAME = 'engkpi-shell-v22';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=person21',
-  './management.css?v=person21',
-  './industry.css?v=person21',
+  './style.css?v=value22',
+  './management.css?v=value22',
+  './industry.css?v=value22',
   './assets/gas-compressor-station.webp',
-  './app.js?v=person21',
-  './monthly-backup-word.js?v=person21',
-  './config.js?v=person21',
+  './app.js?v=value22',
+  './monthly-backup-word.js?v=value22',
+  './config.js?v=value22',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
