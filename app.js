@@ -1157,11 +1157,17 @@ function sourceActivities(src){
   };
   return state.activities.filter(rules[src]||(()=>true));
 }
+function expertTechnicalInquiryLabel(activity){
+  if(state.role==='expert' && activity?.general_fa==='استعلام مهندسی' && activity.specific_title?.trim()==='استعلام فنی'){
+    return 'استعلام فنی / بررسی مدارک فنی';
+  }
+  return null;
+}
 function refreshActivities(){
   const src=$('#eSource').value;
   const list=src?sourceActivities(src):[];
   fillSelect('#eActivity', list.map(a=>({v:String(a.id),
-    t:(a.specific_title? `${a.general_fa} — ${a.specific_title}` : a.general_fa)})), list.length?String(list[0].id):'');
+    t:expertTechnicalInquiryLabel(a) || (a.specific_title? `${a.general_fa} — ${a.specific_title}` : a.general_fa)})), list.length?String(list[0].id):'');
   updateHint();
 }
 function currentActivity(){ return state.activities.find(a=>String(a.id)===$('#eActivity').value); }
@@ -1460,7 +1466,8 @@ function editEntry(l){
   for(const [sel,list,id] of [['#eActivity',state.activities,l.activity_id],['#eStake',state.stakeholders,l.stakeholder_id],['#eProject',state.projects,l.project_id]]){
     if(id!=null && ![...$(sel).options].some(o=>Number(o.value)===id)){
       const item=list.find(i=>i.id===id);
-      $(sel).add(new Option(item?.name_fa||item?.specific_title||item?.general_fa||'گزینهٔ قبلی',id));
+      const label=sel==='#eActivity'?expertTechnicalInquiryLabel(item):null;
+      $(sel).add(new Option(label||item?.name_fa||item?.specific_title||item?.general_fa||'گزینهٔ قبلی',id));
     }
     $(sel).value=id??'';
   }
