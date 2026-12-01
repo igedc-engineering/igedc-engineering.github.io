@@ -1698,6 +1698,9 @@ async function loadHeadReports(message=''){
 let leadershipRequest=0;
 async function openLeadershipReport(){
   const scope=state.demoScope;
+  const design=state.role==='management'&&state.permissions.includes('organization');
+  $('#tab-leadership').classList.toggle('engineering-design',design);
+  $('#tab-leadership > .card').classList.toggle('leadership-header',design);
   $('#leadershipTitle').textContent=ROLE_LABEL[state.role];
   $('#leadershipContent').replaceChildren();
   const date=new Intl.DateTimeFormat('en-US-u-ca-persian',{timeZone:'Asia/Tehran',year:'numeric',month:'numeric'})
@@ -1733,7 +1736,9 @@ async function loadLeadershipReport(){
     if(data.units&&!departmentId) fillSelect('#leadershipUnit',[{v:'',t:'همه واحدها'},...data.units.map(u=>({v:u.id,t:u.name}))],'');
     if(data.people&&!personId) fillSelect('#leadershipPerson',[{v:'',t:'همه نفرات'},...data.people.map(p=>({v:p.id,t:p.name}))],'');
 
-    if(data.organization){
+    const showDesign=state.role==='management'&&Boolean(data.management_summary&&data.organization);
+    if(showDesign) renderLeadershipSummary(content,data,value);
+    else if(data.organization){
       const summary=document.createElement('section');
       summary.className='management-kpis';
       const metrics=[['نفرساعت',data.organization.hours],['تعداد فعالیت',data.organization.activities],
@@ -1746,8 +1751,11 @@ async function loadLeadershipReport(){
 
     const columns=['نفرساعت','تعداد فعالیت','مدرک / موضوع'];
     const measures=row=>[faN(row.hours),faN(row.activities),faN(row.documents)];
-    if(data.units) addScopedTable(content,'عملکرد واحدها',['واحد','گزارش‌های نهایی',...columns],
-      data.units.map(u=>[u.name,faN(u.reports),...measures(u)]));
+    if(data.units){
+      const unitsTarget=showDesign?$('#leadershipFigures'):content;
+      addScopedTable(unitsTarget,'عملکرد واحدها',['واحد','گزارش‌های نهایی',...columns],
+        data.units.map(u=>[u.name,faN(u.reports),...measures(u)]),'units');
+    }
     if(data.people){
       const unitsVisible=state.permissions.includes('units');
       addScopedTable(content,state.role==='head'?'نفرات زیرمجموعه':'عملکرد نفرات',
@@ -1756,7 +1764,7 @@ async function loadLeadershipReport(){
     }
     for(const [key,title] of [['projects','پروژه‌ها'],['stakeholders','ذینفعان'],['activities','فعالیت‌ها'],['sources','منابع ثبت']]){
       if(state.permissions.includes(key)) addScopedTable(content,title,['عنوان',...columns,'ارزش','تلاش'],
-        (data[key]||[]).map(row=>[(key==='sources'?SRC_FA[row.name]:null)||row.name||'ثبت نشده',...measures(row),faN(row.value),faN(row.effort)]));
+        (data[key]||[]).map(row=>[(key==='sources'?SRC_FA[row.name]:null)||row.name||'ثبت نشده',...measures(row),faN(row.value),faN(row.effort)]),key);
     }
     if(data.details){
       const optional=[['activities','فعالیت','activity'],['projects','پروژه','project'],['stakeholders','ذینفع','stakeholder']]
@@ -1768,8 +1776,37 @@ async function loadLeadershipReport(){
     }
   }catch(e){if(current()) $('#leadershipMsg').textContent=e.message;}
 }
-function addScopedTable(content,title,columns,rows){
+function renderLeadershipSummary(content,data,period){
+  const official=data.organization, summary=data.management_summary;
+  const month=FA_MONTHS[period%100-1], year=Math.floor(period/100);
+  const reports=Number(official.reports), eligible=Number(summary.eligible);
+  const metrics=[
+    ['نفرساعت نهایی',official.hours,'ساعت گزارش‌شده'],
+    ['تعداد فعالیت‌ها',official.activities,faN(official.documents)+' مدرک / موضوع'],
+    ['پوشش گزارش‌دهی',eligible?faN(Math.round(reports/eligible*100))+'٪':null,
+      faN(reports)+' از '+faN(eligible)+' گزارش نهایی'],
+    ['نسبت ارزش به تلاش',official.effort>0?official.value/official.effort:null,
+      'ارزش '+faN(official.value)+' / تلاش '+faN(official.effort)]
+  ];
+  const mainCards=metrics.map(([label,value,note])=>
+    `<article class="card"><h3>${label}</h3><strong>${value===null?'—':esc(typeof value==='number'?faN(value):value)}</strong><p class="hint">${esc(note)}</p></article>`).join('');
+  const trend=summary.trend.map(row=>({
+    t:FA_MONTHS[row.month-1],t2:row.year===year?'':faN(row.year),
+    v:row.hours,c:row.year*100+row.month===period?'#0d8d83':'#a3cad4'
+  }));
+  const links=[['units','عملکرد واحدها'],['projects','پروژه‌ها'],['stakeholders','ذینفعان'],['activities','فعالیت‌ها'],['sources','منابع ثبت']]
+    .filter(([key])=>key==='units'?Boolean(data.units):state.permissions.includes(key))
+    .map(([key,label])=>`<a href="#leadership-section-${key}">${label}</a>`).join('');
+  content.innerHTML=`<section class="leadership-banner"><h2>عملکرد ${month} ${faN(year)}</h2><p>گزارش‌های نهایی معاونت مهندسی</p></section>
+    <section class="leadership-kpis" aria-label="شاخص‌های عملکرد">${mainCards}</section>
+    <p class="leadership-pending">${faN(summary.pending_reports)} گزارش در انتظار بررسی · ${faN(summary.pending_hours)} نفرساعت در صف</p>
+    ${links?`<nav class="leadership-sections" aria-label="بخش‌های گزارش">${links}</nav>`:''}
+    <div class="leadership-figures" id="leadershipFigures"><section class="card"><h3>روند نفرساعت نهایی</h3>
+    ${trend.some(row=>row.v!=null)?vbar(trend):emptyBox('در این بازه گزارش نهایی ثبت نشده است.')}</section></div>`;
+}
+function addScopedTable(content,title,columns,rows,sectionKey=null){
   const section=document.createElement('section');
+  if(sectionKey) section.id='leadership-section-'+sectionKey;
   section.className='card';
   const heading=document.createElement('h3');
   heading.textContent=title;

@@ -1,0 +1,82 @@
+/* Login and engineering management design */
+body #authScreen {
+  background: #edf2f6;
+  align-items: center;
+  justify-content: flex-start;
+  padding: max(20px, env(safe-area-inset-top)) 22px max(20px, env(safe-area-inset-bottom));
+}
+.auth-layout {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  width: min(100%, 1316px);
+  min-height: 560px;
+  min-height: min(675px, calc(100svh - 40px));
+  flex: none;
+  margin-block: auto;
+  overflow: hidden;
+  border: 1px solid #dce5ed;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 20px 64px #10264215;
+}
+.auth-layout > .auth-card {
+  align-self: center;
+  max-width: none;
+  padding: 40px clamp(26px, 5vw, 90px);
+  text-align: right;
+  background: white;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.auth-brand { display: flex; align-items: center; gap: 11px; color: #3c566d; font-weight: 700; }
+.auth-mark { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 12px; background: #0f716e; color: white; font-size: 11px; }
+#authScreen #authTitle { margin: 24px 0 8px; font-size: clamp(27px, 3.3vw, 46px); line-height: 1.45; color: #152744; }
+.auth-layout .auth-sub { color: #526683; font-size: 15px; }
+.auth-layout label { font-size: 14px; color: #223955; }
+.auth-layout input { min-height: 46px; background: #f8fafc; border-color: #cfdbe7; }
+.auth-layout .auth-btn { min-height: 46px; color: white; background: #087e77; }
+.auth-layout .auth-btn:hover { background: #086e67; }
+.auth-layout #authMsg:empty { display: none; }
+.auth-layout .auth-note { color: #526683; }
+.auth-station { position: relative; min-width: 0; min-height: 100%; margin: 0; background: #101d36; }
+.auth-station img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 54%; }
+.auth-station figcaption { position: absolute; inset-inline-start: 25px; bottom: 24px; color: white; background: #101d36e8; border-inline-start: 3px solid #3bddc8; padding: 5px 10px; font-size: 14px; }
+
+#tab-leadership.engineering-design { color: #152744; }
+.engineering-design .leadership-header h3 { font-size: clamp(20px, 2.2vw, 27px); }
+.engineering-design .leadership-header #leadershipMsg:empty { display: none; }
+.engineering-design .scoped-report { display: grid; gap: 14px; }
+.engineering-design .card { margin-block: 0; border-color: #dce6ef; }
+.engineering-design .leadership-banner {
+  padding: 21px 24px;
+  border-radius: 13px;
+  color: #f1f6fb;
+  background: linear-gradient(270deg, #102441 32%, #10244115 75%), url("igedc-station.webp") left 57% / 55% auto no-repeat, #102441;
+}
+.leadership-banner h2 { color: inherit; font-size: 23px; margin: 0 0 4px; }
+.leadership-banner p { color: #d3e0ef; margin: 0; }
+.engineering-design .leadership-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.leadership-kpis .card h3 { color: #526683; font-size: 14px; }
+.leadership-kpis strong { display: block; font-size: clamp(21px, 3vw, 35px); color: #152744; }
+.leadership-kpis .hint { color: #286a65; margin: 4px 0 0; }
+.leadership-pending { margin: 0; background: #fff9ec; border: 1px solid #f0dfb7; color: #75470b; border-radius: 10px; padding: 10px 14px; }
+.leadership-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.leadership-figures > * { min-width: 0; }
+.leadership-sections { display: flex; flex-wrap: wrap; gap: 8px; }
+.leadership-sections a { color: #125c58; background: #edf9f7; padding: 5px 10px; border: 1px solid #d4ebe6; border-radius: 7px; text-decoration: none; }
+.engineering-design [id^="leadership-section-"] { scroll-margin-top: 125px; }
+@media (max-width: 760px) {
+  .leadership-figures { grid-template-columns: 1fr; }
+  .engineering-design .leadership-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  body #authScreen { padding-inline: 12px; }
+  .auth-layout { grid-template-columns: 1fr; min-height: 0; border-radius: 15px; }
+  .auth-layout > .auth-card { padding: 22px; }
+  .auth-station { grid-row: 1; min-height: 132px; }
+  .auth-station figcaption { bottom: 9px; inset-inline-start: 10px; font-size: 12px; }
+  .auth-mark { width: 38px; height: 38px; }
+  #authScreen #authTitle { margin-top: 15px; font-size: 27px; }
+  .engineering-design .leadership-banner { padding: 16px 12px; background-size: 100%, 70% auto; }
+}

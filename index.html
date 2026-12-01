@@ -16,24 +16,26 @@
 <link rel="stylesheet" href="style.css?v=access-levels31">
 <link rel="stylesheet" href="management.css?v=hint24">
 <link rel="stylesheet" href="industry.css?v=hint24">
+<link rel="stylesheet" href="dashboard-design.css?v=design35">
 </head>
 <body>
 
 <!-- ============ صفحه ورود ============ -->
 <div class="auth-screen" id="authScreen">
-  <div class="auth-card">
-    <div class="auth-logo" aria-hidden="true">
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 4 3 5-6"/></svg>
-    </div>
+  <div class="auth-layout">
+    <div class="auth-card">
+      <div class="auth-brand"><span class="auth-mark" dir="ltr">IGEDC</span>شرکت مهندسی و توسعه گاز ایران</div>
     <h2 id="authTitle">داشبورد عملکرد معاونت مهندسی</h2>
     <p class="bale-pilot-info" id="baleEntryInfo" hidden>ورود با حساب فعلی داشبورد · امکانات بر اساس نقش شما</p>
-    <p class="auth-sub">شرکت مهندسی و توسعه گاز ایران · سامانه پایش نفرساعت و بهره‌وری</p>
+    <p class="auth-sub">گزارش‌های ماهانه، نفرساعت و عملکرد واحدها</p>
     <label>نام کاربری / ایمیل حساب<input type="text" id="authEmail" placeholder="کد پرسنلی، نام کاربری یا ایمیل" autocomplete="username" inputmode="text"></label>
     <label>رمز عبور<input type="password" id="authPass" placeholder="رمز عبور" autocomplete="current-password"></label>
     <button class="primary auth-btn" id="btnLogin">ورود به سامانه</button>
     <button type="button" class="ghost auth-install-btn" id="authInstallBtn" hidden>📲 نصب نسخه وب‌اپلیکیشن روی گوشی / دسکتاپ</button>
-    <div id="authMsg" class="msg" style="min-height:22px"></div>
-        <p class="auth-note">برای ساخت حساب یا پیگیری مشکل ورود، با ادمین در بله تماس بگیرید. <a href="https://ble.ir/mohammadporaee" target="_blank" rel="noopener noreferrer" dir="ltr" style="color:inherit;font-weight:700;text-decoration:underline">@mohammadporaee</a></p>
+    <div id="authMsg" class="msg" role="status"></div>
+    <p class="auth-note">برای ساخت حساب یا پیگیری مشکل ورود، با ادمین در بله تماس بگیرید. <a href="https://ble.ir/mohammadporaee" target="_blank" rel="noopener noreferrer" dir="ltr" style="color:inherit;font-weight:700;text-decoration:underline">@mohammadporaee</a></p>
+    </div>
+    <figure class="auth-station"><img src="igedc-station.webp" alt="رندر سه‌بعدی ایستگاه تقویت فشار گاز" width="800" height="1000"><figcaption>ایستگاه تقویت فشار گاز</figcaption></figure>
   </div>
 </div>
 
@@ -547,6 +549,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=bulk-review34"></script>
+<script src="app.js?v=design35"></script>
 </body>
 </html>
