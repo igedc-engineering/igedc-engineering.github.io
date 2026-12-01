@@ -104,7 +104,7 @@ const ROLE_LABEL={
   admin:'ادمین',expert:'کارشناس',head:'رئیس واحد',engineering_viewer:'معاون مدیر در امور مهندسی',
   management:'مدیر امور مهندسی',executive_viewer:'مدیرعامل'
 };
-const ADMIN_TABS=['dash','review','scores','form','table','accounts','access','catalog'];
+const ADMIN_TABS=['dash','review','scores','form','table','accounts','access','hours','catalog'];
 function tabsForAccess(access){
   if(access.role==='admin') return ADMIN_TABS;
   const permissions=access.permissions||[];
@@ -2111,7 +2111,8 @@ function submitCatalog(e){
   changeCatalog({p_kind:kind,p_action:'add',p_name:$('#catName').value.trim(),p_meta:meta},'مورد جدید به فهرست اضافه شد.');
 }
 
-function askRejectionReason(name){
+function askRejectionReason(name,title='بازگشت گزارش برای اصلاح'){
+  $('#rejectReportTitle').textContent=title;
   const dialog=$('#rejectReportDialog'),form=$('#rejectReportForm'),input=$('#rejectReportReason');
   form.reset();
   dialog.returnValue='';
@@ -2129,7 +2130,10 @@ function askRejectionReason(name){
     },{once:true});
   });
 }
-function askQualityReason(warnings){
+function askQualityReason(warnings,exceptionRequired=false){
+  $('#qualityTitle').textContent=exceptionRequired?'درخواست استثنای نفرساعت':'بازبینی ردیف فعالیت';
+  $('#qualityConfirm').textContent=exceptionRequired?'ارسال درخواست به ادمین':'تأیید و ذخیره';
+  $('#qualityInstructions').textContent=exceptionRequired?'دلیل را ثبت کنید. پس از تأیید ادمین، فعالیت به پیش‌نویس اضافه می‌شود.':'اگر ردیف درست است، دلیل ثبت آن را بنویسید.';
   const dialog=$('#qualityDialog'),form=$('#qualityForm'),reason=$('#qualityReason');
   $('#qualityWarnings').replaceChildren(...warnings.map(w=>{const li=document.createElement('li');li.textContent=w;return li;}));
   form.reset();reason.setCustomValidity('');
@@ -2154,15 +2158,139 @@ async function reviewAndSave(entry){
     if(scope!==state.demoScope||!state.role) return;
     if(check.errors.length) throw new Error(check.errors.join(' '));
     if(check.warnings.length){
-      const reason=await askQualityReason(check.warnings);
+      const reason=await askQualityReason(check.warnings,check.exception_required);
       if(scope!==state.demoScope||!state.role) return;
       if(!reason){reportMsg('ذخیره انجام نشد؛ ردیف را بررسی کنید.');return;}
       entry.quality_reason=reason;
+    }
+    if(check.exception_required){
+      await rpc('kpi_request_hour_exception',{...period,p_id:entryId,p_entry:entry});
+      if(scope!==state.demoScope) return;
+      clearEntry();
+      reportMsg('درخواست برای ادمین ارسال شد.');
+      loadOwnHourRequests();
+      return;
     }
     reportBusy=false;
     await runReport('save',{...period,p_id:entryId,p_entry:entry},'فعالیت در پیش‌نویس ذخیره شد.');
   }catch(e){ if(scope===state.demoScope) reportMsg(e.message,true); }
   finally{if(scope===state.demoScope){reportBusy=false;renderMyRows();}}
+}
+
+const HOUR_LIMIT_FIELDS=[
+  ['row_warning','hourRowWarning'],['row_limit','hourRowLimit'],
+  ['month_warning','hourMonthWarning'],['month_limit','hourMonthLimit']
+];
+const HOUR_REQUEST_STATES={pending:'در انتظار ادمین',approved:'تأیید و ثبت شد',rejected:'رد شد',cancelled:'لغو شد'};
+let hourListRequest=0, hourFormRequest=0;
+let hourSettings=null, hourSettingsBusy=false;
+let recentHourRequests=null;
+
+async function loadHourSettings(){
+  const scope=state.demoScope;
+  try{
+    const limits=await rpc('kpi_hour_limits');
+    if(scope!==state.demoScope) return;
+    hourSettings=limits;
+    $('#hourLimitsHint').textContent=
+      `هشدار هر ردیف بالاتر از ${faN(limits.row_warning)} و سقف عادی تا ${faN(limits.row_limit)} نفرساعت · هشدار ماهانه بالاتر از ${faN(limits.month_warning)} و سقف عادی تا ${faN(limits.month_limit)} نفرساعت`;
+    if(state.tab==='hours'){
+      for(const [key,id] of HOUR_LIMIT_FIELDS) $('#'+id).value=limits[key];
+      $('#hourSettingsSave').disabled=hourSettingsBusy;
+    }
+  }catch(e){
+    if(scope===state.demoScope&&state.tab==='hours') $('#hourSettingsMsg').textContent=e.message;
+  }
+}
+async function saveHourSettings(event){
+  event.preventDefault();
+  if(state.role!=='admin'||!hourSettings||hourSettingsBusy) return;
+  const scope=state.demoScope, button=$('#hourSettingsSave'), msg=$('#hourSettingsMsg');
+  const payload=Object.fromEntries(HOUR_LIMIT_FIELDS.map(([key,id])=>['p_'+key,$('#'+id).valueAsNumber]));
+  hourSettingsBusy=button.disabled=true;
+  msg.className='msg';
+  msg.textContent='در حال ذخیره…';
+  try{
+    await rpc('kpi_hour_limits',payload);
+    if(scope!==state.demoScope) return;
+    await loadHourSettings();
+    if(scope===state.demoScope){msg.className='msg ok';msg.textContent='آستانه‌های نفرساعت ذخیره شد.';}
+  }catch(e){if(scope===state.demoScope){msg.className='msg err';msg.textContent=e.message;}}
+  finally{if(scope===state.demoScope) hourSettingsBusy=button.disabled=false;}
+}
+
+async function loadOwnHourRequests(quiet=false){
+  if(state.tab!=='form') return;
+  const scope=state.demoScope, period=reportPeriod(), key=JSON.stringify(period);
+  const list=$('#myHourRequests'), section=$('#myHourRequestSection'), request=++hourFormRequest;
+  const current=()=>scope===state.demoScope&&request===hourFormRequest&&state.tab==='form'&&key===JSON.stringify(reportPeriod());
+  if(!quiet){section.hidden=true;list.replaceChildren();}
+  if(!period.p_employee) return;
+  try{
+    const rows=await rpc('kpi_hour_exceptions',period);
+    if(!current()) return;
+    const approved=rows.some(row=>row.state==='approved'&&recentHourRequests?.key===key&&recentHourRequests.pending.has(row.id));
+    recentHourRequests={key,pending:new Set(rows.filter(row=>row.state==='pending').map(row=>row.id))};
+    section.hidden=!rows.length;
+    list.innerHTML=managementTable(['فعالیت','نفرساعت ردیف','جمع ماه هنگام درخواست','وضعیت','دلیل ادمین','عملیات'],
+      rows.map(row=>[esc(row.activity),faN(row.hours),faN(row.month_hours),esc(HOUR_REQUEST_STATES[row.state]||'—'),
+        esc(row.decision_reason||'—'),row.state==='pending'?`<button type="button" class="ghost" data-hour-cancel="${row.id}">لغو درخواست</button>`:'—']),
+      'درخواستی برای این دوره وجود ندارد.');
+    list.querySelectorAll('[data-hour-cancel]').forEach(button=>{
+      button.onclick=async()=>{
+        if(!current()||!confirm('درخواست لغو شود؟')) return;
+        button.disabled=true;
+        try{
+          await rpc('kpi_decide_hour_exception',{p_id:Number(button.dataset.hourCancel),p_decision:'cancelled'});
+          if(current()) loadOwnHourRequests();
+        }catch(e){if(current()){reportMsg(e.message,true);button.disabled=false;}}
+      };
+    });
+    if(approved){
+      await loadAll();
+      if(current()) renderMyRows();
+    }
+  }catch(e){
+    if(current()&&!quiet){section.hidden=false;list.textContent=e.message;}
+  }
+}
+async function loadAdminHourRequests(message=''){
+  if(state.role!=='admin'||state.tab!=='hours') return;
+  const scope=state.demoScope, request=++hourListRequest, list=$('#hourAdminRequests'), msg=$('#hourAdminMsg');
+  const current=()=>scope===state.demoScope&&request===hourListRequest&&state.tab==='hours';
+  msg.className='msg';
+  msg.textContent='در حال دریافت درخواست‌ها…';
+  list.replaceChildren();
+  try{
+    const rows=await rpc('kpi_hour_exceptions');
+    if(!current()) return;
+    msg.textContent=message;
+    list.innerHTML=managementTable(['کارشناس','ماه','فعالیت','نفرساعت ردیف','جمع ماه هنگام درخواست','دلیل درخواست','توضیح فعالیت','تصمیم'],
+      rows.map(row=>[
+        esc(row.employee),esc(backupMonthLabel(row.period_year,row.period_month)),esc(row.activity),faN(row.hours),
+        faN(row.month_hours),esc(row.reason),esc(row.notes||'—'),
+        `<div class="drow"><button type="button" class="ghost" data-hour-request="${row.id}" data-decision="approved">تأیید و ثبت</button><button type="button" class="ghost" data-hour-request="${row.id}" data-decision="rejected">رد</button></div>`
+      ]),'درخواست در انتظاری وجود ندارد.');
+    for(const button of list.querySelectorAll('[data-hour-request]')){
+      button.onclick=async()=>{
+        if(!current()) return;
+        const {hourRequest,decision}=button.dataset;
+        const row=rows.find(row=>String(row.id)===hourRequest);
+        const actions=button.parentElement.querySelectorAll('button');
+        actions.forEach(control=>control.disabled=true);
+        try{
+          let reason=null;
+          if(decision==='rejected') reason=await askRejectionReason(row.employee,'رد درخواست استثنای نفرساعت');
+          else if(!confirm(`درخواست ${row.employee} تأیید و فعالیت در پیش‌نویس ثبت شود؟`)) return;
+          if(!current()||(decision==='rejected'&&reason===null)) return;
+          await rpc('kpi_decide_hour_exception',{p_id:row.id,p_decision:decision,p_reason:reason});
+          if(current()) await loadAdminHourRequests(decision==='approved'?'فعالیت در پیش‌نویس ثبت شد.':'درخواست رد شد.');
+        }catch(e){
+          if(current()){msg.className='msg err';msg.textContent=e.message;}
+        }finally{if(current()) actions.forEach(control=>control.disabled=false);}
+      };
+    }
+  }catch(e){if(current()){msg.className='msg err';msg.textContent=e.message;}}
 }
 
 /* ================= هماهنگی و رویدادها ================= */
@@ -2192,12 +2320,15 @@ function selectTab(tab){
     $('#monthlyBackup').hidden=state.role!=='admin';
     renderMyRows();
     loadReportDeadline(true);
+    loadHourSettings();
+    loadOwnHourRequests();
   }
   if(tab==='leadership') openLeadershipReport();
   if(tab==='review') openHeadReview();
   if(tab==='catalog') {catMsg('');loadCatalog();}
   if(tab==='accounts') {accMsg('');loadAccounts();}
   if(tab==='access'){ $('#levelRole').disabled=false; loadLevelPermissions(); }
+  if(tab==='hours'){ loadHourSettings(); loadAdminHourRequests(); }
   if(tab==='scores') {$('#scoreMsg').textContent='';loadActivityScores();}
 }
 async function startApp(access=null){
@@ -2253,6 +2384,15 @@ async function refreshAccessPolicy(){
   }
 }
 function resetUi(){
+  ++hourListRequest;
+  ++hourFormRequest;
+  hourSettings=null;
+  hourSettingsBusy=false;
+  recentHourRequests=null;
+  $('#hourSettingsForm').reset();
+  $('#hourSettingsSave').disabled=true;
+  for(const id of ['hourLimitsHint','hourSettingsMsg','hourAdminMsg','hourAdminRequests','myHourRequests']) $('#'+id).replaceChildren();
+  $('#myHourRequestSection').hidden=true;
   ++leadershipRequest;
   ++levelRequest;
   levelSettings=null;
@@ -2376,6 +2516,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     clearEntry(); reportMsg(''); renderMyRows();
     if(sel!=='#ePerson') loadReportDeadline(true);
     updateDeadlineOverride();
+    loadOwnHourRequests();
   };
   $('#downloadMonthlyBackup').onclick=()=>downloadMonthlyBackup('json');
   $('#downloadMonthlyBackupWord').onclick=()=>downloadMonthlyBackup('docx');
@@ -2386,6 +2527,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('#deadlineClear').onclick=()=>{if(confirm('مهلت ارسال نهایی این دوره برداشته شود؟')) saveReportDeadline(true);};
   setInterval(renderReportDeadline,1000);
   setInterval(refreshAccessPolicy,30000);
+  setInterval(()=>{if(!document.hidden) loadOwnHourRequests(true);},30000);
   setInterval(async()=>{
     if(document.hidden||state.role==='admin'||state.tab!=='form') return;
     loadReportDeadline();
@@ -2405,6 +2547,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if(!document.hidden&&state.role!=='admin'&&state.tab==='form') loadReportDeadline();
   });
   $('#reviewMonth').onchange=$('#reviewYear').onchange=$('#reviewRefresh').onclick=()=>loadHeadReports();
+  $('#hourSettingsForm').onsubmit=saveHourSettings;
+  $('#hourAdminRefresh').onclick=()=>loadAdminHourRequests();
   $('#eSubmit').onclick=submitLog;
   $('#eNoLetterNumber').onchange=syncLetterNumberField;
   $('#eCancelEdit').onclick=()=>{ clearEntry(); renderMyRows(); };

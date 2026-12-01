@@ -58,6 +58,7 @@
     <button class="tab" data-tab="table">جدول داده‌ها</button>
     <button class="tab" data-tab="accounts">حساب‌ها و نقش‌ها</button>
     <button class="tab" data-tab="access">سطوح دسترسی</button>
+    <button class="tab" data-tab="hours">محدودیت نفرساعت</button>
     <button class="tab" data-tab="catalog">فهرست‌های پایه</button>
   </nav>
   <div class="who">
@@ -303,7 +304,7 @@
     </section>
     <p id="reportRejection" class="msg err" role="status" hidden></p>
     <p class="hint" id="reportState" aria-live="polite"></p>
-    <p class="hint">قبل از ذخیره، ردیف مشابه، کدهای بایگانی‌شده و نفرساعت غیرعادی بررسی می‌شوند.</p>
+    <p class="hint" id="hourLimitsHint"></p>
     <div class="actions">
       <button class="primary" id="eSubmit">ذخیرهٔ فعالیت</button>
       <button class="ghost" id="eCancelEdit" hidden>انصراف از ویرایش</button>
@@ -312,6 +313,10 @@
       <span id="eMsg" class="msg"></span>
     </div>
 
+    <section id="myHourRequestSection" hidden>
+      <h3>درخواست‌های استثنای این دوره</h3>
+      <div id="myHourRequests" class="tblwrap"></div>
+    </section>
     <h3>فعالیت‌های گزارش انتخابی</h3>
     <div id="myRows" class="minitable">—</div>
   </section>
@@ -432,6 +437,32 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
   </section>
 </main>
 
+<main id="tab-hours" class="tabpane">
+  <section class="card formcard">
+    <h3>آستانه‌های ورود نفرساعت</h3>
+    <form id="hourSettingsForm">
+      <div class="formgrid">
+        <label>هشدار هر ردیف<input id="hourRowWarning" type="number" min="1" step="1" required></label>
+        <label>سقف عادی هر ردیف<input id="hourRowLimit" type="number" min="1" step="1" required></label>
+        <label>هشدار مجموع ماهانهٔ هر نفر<input id="hourMonthWarning" type="number" min="1" step="1" required></label>
+        <label>سقف عادی مجموع ماهانهٔ هر نفر<input id="hourMonthLimit" type="number" min="1" step="1" required></label>
+      </div>
+      <div class="actions">
+        <button type="submit" class="primary" id="hourSettingsSave" disabled>ذخیرهٔ آستانه‌ها</button>
+        <p class="msg" id="hourSettingsMsg" role="status"></p>
+      </div>
+    </form>
+  </section>
+  <section class="card">
+    <div class="section-head">
+      <h3>درخواست‌های استثنای نفرساعت</h3>
+      <button type="button" class="ghost" id="hourAdminRefresh">به‌روزرسانی فهرست</button>
+    </div>
+    <p class="msg" id="hourAdminMsg" role="status"></p>
+    <div class="tblwrap" id="hourAdminRequests"></div>
+  </section>
+</main>
+
 <main id="tab-catalog" class="tabpane">
   <section class="card">
     <h3>مدیریت فهرست‌های پایه</h3>
@@ -483,11 +514,11 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
   <form id="qualityForm">
     <h2 id="qualityTitle">بازبینی ردیف فعالیت</h2>
     <ul id="qualityWarnings"></ul>
-    <label>اگر ردیف درست است، دلیل ثبت آن را بنویسید.
+    <label><span id="qualityInstructions">اگر ردیف درست است، دلیل ثبت آن را بنویسید.</span>
       <textarea minlength="5" maxlength="1000" id="qualityReason" required rows="3"></textarea>
     </label>
     <div class="actions">
-      <button type="submit" class="primary">تأیید و ذخیره</button>
+      <button type="submit" class="primary" id="qualityConfirm">تأیید و ذخیره</button>
       <button type="button" id="qualityCancel" class="ghost">بازگشت به فرم</button>
     </div>
   </form>
@@ -516,6 +547,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=access-levels31"></script>
+<script src="app.js?v=hour-limits32"></script>
 </body>
 </html>

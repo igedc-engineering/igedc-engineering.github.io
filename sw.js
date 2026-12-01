@@ -1,7 +1,7 @@
 /* Service Worker — داشبورد عملکرد معاونت مهندسی */
 'use strict';
 
-const CACHE_NAME = 'engkpi-shell-v31';
+const CACHE_NAME = 'engkpi-shell-v32';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -9,7 +9,7 @@ const SHELL_ASSETS = [
   './management.css?v=hint24',
   './industry.css?v=hint24',
   './assets/gas-compressor-station.webp',
-  './app.js?v=access-levels31',
+  './app.js?v=hour-limits32',
   './monthly-backup-word.js?v=hint24',
   './config.js?v=hint24',
   './manifest.webmanifest',
