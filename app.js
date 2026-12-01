@@ -36,7 +36,7 @@ async function authFetch(path, body, method, token){
 function authIdentifier(value){
   const raw=String(value||'').trim();
   const code=asciiDigits(raw);
-  return /^\d+$/.test(code) ? `${code}@staff.engkpi.invalid` : raw.toLowerCase();
+  return /^[a-z0-9]+$/i.test(code) ? `${code.toLowerCase()}@staff.engkpi.invalid` : raw.toLowerCase();
 }
 async function login(identifier, password){
   const email=authIdentifier(identifier);
@@ -79,7 +79,7 @@ function showLogin(){
 function showApp(){
   $('#authScreen').style.display = 'none';
   $('#appRoot').style.display = 'block';
-  $('#whoami').textContent = `${ROLE_LABEL[state.role]} · ${state.employeeNo || session.username || session.email}`;
+  $('#whoami').textContent = [...new Set([state.positionTitle||ROLE_LABEL[state.role],state.displayName||state.employeeNo||session.username||session.email].filter(Boolean))].join(' · ');
 }
 
 async function api(path, opts={}){
@@ -100,9 +100,9 @@ async function api(path, opts={}){
 }
 
 /* ================= بارگذاری بر اساس نقش ================= */
-const ROLE_LABEL={admin:'ادمین',management:'مدیریت',head:'رییس دپارتمان',expert:'کارشناس'};
+const ROLE_LABEL={admin:'ادمین',management:'مدیریت',head:'رییس دپارتمان',expert:'کارشناس',engineering_viewer:'مدیریت مهندسی',executive_viewer:'مدیریت ارشد'};
 const ROLE_TABS={admin:['dash','review','scores','form','table','accounts','catalog'],management:['dash','scores'],
-                 head:['dash','review','scores','table','catalog'],expert:['form']};
+                 head:['dash','review','scores','table','catalog'],expert:['form'],engineering_viewer:['leadership'],executive_viewer:['leadership']};
 function rpc(name, payload={}){
   return api('rpc/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
 }
@@ -1619,6 +1619,79 @@ async function loadHeadReports(message=''){
   }
 }
 
+/* ================= گزارش‌های فقط‌خواندنی مدیریت ================= */
+let leadershipRequest=0,leadershipRows=[];
+async function openLeadershipReport(){
+  const scope=state.demoScope;
+  $('#leadershipTitle').textContent=state.positionTitle||'';
+  try{
+    const periods=await rpc('kpi_leadership_report');
+    if(scope!==state.demoScope||state.tab!=='leadership') return;
+    const options=periods.map(({year,month})=>({v:year*100+month,t:FA_MONTHS[month-1]+' '+faN(year)}));
+    fillSelect('#leadershipPeriod',options,options[0]?.v);
+    await loadLeadershipReport();
+  }catch(e){if(scope===state.demoScope) $('#leadershipMsg').textContent=e.message;}
+}
+async function loadLeadershipReport(){
+  const seq=++leadershipRequest,scope=state.demoScope,value=Number($('#leadershipPeriod').value);
+  $('#leadershipUnits').replaceChildren();
+  $('#leadershipDetailSection').hidden=true;
+  $('#leadershipMsg').textContent=value?'در حال دریافت گزارش…':'گزارش نهایی‌ای برای نمایش وجود ندارد.';
+  if(!value) return;
+  const current=()=>seq===leadershipRequest&&scope===state.demoScope&&state.tab==='leadership';
+  try{
+    const data=await rpc('kpi_leadership_report',{p_year:Math.floor(value/100),p_month:value%100});
+    if(!current()) return;
+    $('#leadershipMsg').textContent='';
+    const rows=data.units.map(u=>[u.department,faN(u.reports),faN(u.hours),faN(u.activities),faN(u.documents)].map(esc));
+    $('#leadershipUnits').innerHTML=managementTable(['واحد','گزارش‌های نهایی','نفرساعت','تعداد فعالیت','مدرک / موضوع'],
+      rows,'گزارش نهایی‌ای در این دوره وجود ندارد.');
+    leadershipRows=data.details||[];
+    if(state.role==='engineering_viewer'){
+      $('#leadershipDetailSection').hidden=false;
+      fillSelect('#leadershipUnit',[{v:'',t:'همه واحدها'},...data.units.map(u=>({v:u.department,t:u.department}))],'');
+      renderLeadershipDetails();
+    }
+  }catch(e){if(current()) $('#leadershipMsg').textContent=e.message;}
+}
+function renderLeadershipDetails(){
+  const unit=$('#leadershipUnit').value;
+  const rows=leadershipRows.filter(a=>!unit||a.department===unit).map(a=>
+    [a.department,a.name,a.activity,SRC_FA[a.source]||a.source,a.project,a.stakeholder,faN(a.hours),faN(a.documents)]
+      .map(x=>esc(x??'—')));
+  $('#leadershipDetails').innerHTML=managementTable(
+    ['واحد','کارشناس','فعالیت','منبع','پروژه','ذینفع','نفرساعت','مدرک / موضوع'],rows,'فعالیتی ثبت نشده است.');
+}
+async function loadLeadershipAccounts(){
+  const scope=state.demoScope;
+  if(state.role!=='admin') return;
+  const current=()=>scope===state.demoScope&&state.role==='admin'&&state.tab==='accounts';
+  try{
+    const accounts=await rpc('kpi_leadership_credentials');
+    if(!current()) return;
+    const rows=accounts.map((a,i)=>[esc(a.username),esc(a.name),esc(a.title),
+      a.activated?'فعال':a.issued?'در انتظار تغییر رمز':`<button type="button" class="ghost" data-leadership-issue="${i}">صدور رمز اولیه</button>`]);
+    $('#leadershipAccounts').innerHTML=managementTable(['نام کاربری','نام','سمت','وضعیت / عملیات'],rows,'حسابی ثبت نشده است.');
+    $('#leadershipAccounts').querySelectorAll('[data-leadership-issue]').forEach(button=>{
+      button.onclick=async()=>{
+        const account=accounts[Number(button.dataset.leadershipIssue)];
+        if(!current()||!confirm('رمز اولیه برای '+account.username+' صادر شود؟')) return;
+        button.disabled=true;
+        try{
+          const response=await rpc('kpi_leadership_credentials',{p_username:account.username});
+          if(current()){
+            $('#leadershipPasswordUser').textContent=account.username+' · '+account.title;
+            $('#leadershipPassword').value=response.password;
+            $('#leadershipPasswordDialog').showModal();
+            loadLeadershipAccounts();
+          }
+        }catch(e){if(current()) $('#leadershipAccountMsg').textContent=e.message;}
+        finally{button.disabled=false;}
+      };
+    });
+  }catch(e){if(current()) $('#leadershipAccountMsg').textContent=e.message;}
+}
+
 /* ================= حساب‌ها و نقش‌ها (ادمین) ================= */
 function accMsg(text,error=false){ const el=$('#accMsg'); el.className='msg '+(error?'err':'ok'); el.textContent=text; }
 function roleMsgText(text,error=false){ const el=$('#roleMsg'); el.className='msg '+(error?'err':'ok'); el.textContent=text; }
@@ -1913,7 +1986,10 @@ function syncFilters(){ // حفظ مقادیر بعد از reload
 
 function selectTab(tab){
   if(!ROLE_TABS[state.role]?.includes(tab)) return;
-  document.querySelectorAll('.tab[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  document.querySelectorAll('.tab[data-tab]').forEach(b=>{
+    b.classList.toggle('active',b.dataset.tab===tab);
+    b.style.display=ROLE_TABS[state.role].includes(b.dataset.tab)?'':'none';
+  });
   document.querySelectorAll('.tabpane').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
   state.tab=tab;
   $('#managementHero').hidden=tab!=='dash'||!officialManagement();
@@ -1928,9 +2004,10 @@ function selectTab(tab){
     renderMyRows();
     loadReportDeadline(true);
   }
+  if(tab==='leadership') openLeadershipReport();
   if(tab==='review') openHeadReview();
   if(tab==='catalog') {catMsg('');loadCatalog();}
-  if(tab==='accounts') {accMsg('');loadAccounts();}
+  if(tab==='accounts') {accMsg('');loadAccounts();loadLeadershipAccounts();}
   if(tab==='scores') {$('#scoreMsg').textContent='';loadActivityScores();}
 }
 async function startApp(){
@@ -1941,6 +2018,7 @@ async function startApp(){
   const access=await rpc('kpi_access');
   if(access?.must_change_password){
     state.mustChangePassword=true;
+    state.leadershipPassword=access.leadership===true;
     state.employeeNo=access.employee_no||session.username;
     $('#authScreen').style.display='none'; $('#appRoot').style.display='block';
     $('#appRoot').classList.add('force-password');
@@ -1955,13 +2033,25 @@ async function startApp(){
   state.role=access.role; state.employeeId=access.employee_id; state.employeeNo=access.employee_no||null;
   const tabsNav = document.querySelector('nav.tabs');
   if(tabsNav) tabsNav.classList.toggle('single-tab', ROLE_TABS[state.role].length <= 1);
-  await loadAll();
-  if(state.role!=='expert') render();
+  state.positionTitle=access.position_title;
+  state.displayName=access.display_name;
+  if(!['executive_viewer','engineering_viewer'].includes(state.role)){
+    await loadAll();
+    if(state.role!=='expert') render();
+  }
   selectTab(ROLE_TABS[state.role][0]);
   showApp();
 }
 function resetUi(){
-  Object.assign(state,{role:null,employeeId:null,employeeNo:null,mustChangePassword:false,ready:false,tab:null,demo:false,demoData:null,realFilters:null,demoScope:Symbol(),projectLoad:null,deptScope:null,month:null,dept:'',person:'',logs:[],personnel:[],activities:[],activityScoreMap:[],activityScores:[],stakeholders:[],projects:[],submissions:[]});
+  ++leadershipRequest;
+  leadershipRows=[];
+  for(const id of ['leadershipPeriod','leadershipUnits','leadershipDetails','leadershipAccounts','leadershipMsg','leadershipAccountMsg']){
+    document.getElementById(id).replaceChildren();
+  }
+  const credentials=$('#leadershipPasswordDialog');
+  if(credentials.open) credentials.close();
+  $('#leadershipPassword').value='';
+  Object.assign(state,{role:null,employeeId:null,employeeNo:null,mustChangePassword:false,leadershipPassword:false,positionTitle:null,displayName:null,ready:false,tab:null,demo:false,demoData:null,realFilters:null,demoScope:Symbol(),projectLoad:null,deptScope:null,month:null,dept:'',person:'',logs:[],personnel:[],activities:[],activityScoreMap:[],activityScores:[],stakeholders:[],projects:[],submissions:[]});
   personOptions=[];
   closePersonFilter();
   $('#appRoot').classList.remove('force-password');
@@ -2137,6 +2227,9 @@ document.addEventListener('DOMContentLoaded', ()=>{
     finally{ $('#roleSave').disabled=false; }
   };
   $('#btnLogout').onclick=logout;
+  $('#leadershipPasswordDialog').onclose=()=>{$('#leadershipPassword').value='';};
+  $('#leadershipPeriod').onchange=loadLeadershipReport;
+  $('#leadershipUnit').onchange=renderLeadershipDetails;
   const passwordDialog=$('#passwordDialog');
   $('#btnPassword').onclick=()=>{
     $('#passwordForm').reset(); $('#passwordMsg').textContent=''; passwordDialog.showModal();
@@ -2148,13 +2241,15 @@ document.addEventListener('DOMContentLoaded', ()=>{
     e.preventDefault();
     const password=$('#newPass').value, msg=$('#passwordMsg'), button=$('#savePassword');
     if(password.length<12){ msg.textContent='رمز جدید باید حداقل ۱۲ کاراکتر باشد.'; return; }
+    if(state.leadershipPassword&&new TextEncoder().encode(password).length>72){msg.textContent='رمز جدید طولانی است.';return;}
     if(password!==$('#confirmPass').value){ msg.textContent='رمز جدید و تکرار آن یکسان نیستند.'; return; }
     if(!session || !session.access_token){ passwordDialog.close(); showLogin(); return; }
     button.disabled=true; msg.textContent='';
     try{
       await authFetch('user', {password}, 'PUT', session.access_token);
       if(state.mustChangePassword){
-        await rpc('kpi_finish_first_login');
+        if(state.leadershipPassword) await rpc('kpi_finish_leadership_password',{p_password:password});
+        else await rpc('kpi_finish_first_login');
         state.mustChangePassword=false;
         passwordDialog.close();
         $('#appRoot').classList.remove('force-password');

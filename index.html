@@ -28,7 +28,7 @@
     <h2 id="authTitle">داشبورد عملکرد معاونت مهندسی</h2>
     <p class="bale-pilot-info" id="baleEntryInfo" hidden>ورود با حساب فعلی داشبورد · امکانات بر اساس نقش شما</p>
     <p class="auth-sub">شرکت مهندسی و توسعه گاز ایران · سامانه پایش نفرساعت و بهره‌وری</p>
-    <label>کد پرسنلی / ایمیل حساب<input type="text" id="authEmail" placeholder="کد پرسنلی یا name@company.ir" autocomplete="username" inputmode="text"></label>
+    <label>نام کاربری / ایمیل حساب<input type="text" id="authEmail" placeholder="کد پرسنلی، نام کاربری یا ایمیل" autocomplete="username" inputmode="text"></label>
     <label>رمز عبور<input type="password" id="authPass" placeholder="رمز عبور" autocomplete="current-password"></label>
     <button class="primary auth-btn" id="btnLogin">ورود به سامانه</button>
     <button type="button" class="ghost auth-install-btn" id="authInstallBtn" hidden>📲 نصب نسخه وب‌اپلیکیشن روی گوشی / دسکتاپ</button>
@@ -51,6 +51,7 @@
   </div>
   <nav class="tabs">
     <button class="tab active" data-tab="dash">داشبورد</button>
+    <button class="tab" data-tab="leadership">گزارش‌های نهایی</button>
     <button class="tab" data-tab="scores">امتیازدهی فعالیت‌ها</button>
     <button class="tab" data-tab="form">فرم ورود ماهانه</button>
     <button class="tab" data-tab="review">بررسی گزارش‌ها</button>
@@ -115,6 +116,24 @@
 </section>
 
 <!-- ============ تب داشبورد ============ -->
+<main id="tab-leadership" class="tabpane">
+  <section class="card formcard">
+    <div class="section-head">
+      <div><h3>گزارش‌های نهایی معاونت مهندسی</h3><p class="hint" id="leadershipTitle"></p></div>
+      <label>دوره گزارش <select id="leadershipPeriod"></select></label>
+    </div>
+    <p id="leadershipMsg" class="msg" role="status"></p>
+    <div id="leadershipUnits" class="tblwrap"></div>
+    <section id="leadershipDetailSection" hidden>
+      <div class="section-head">
+        <h4>جزئیات فعالیت‌های نهایی</h4>
+        <label>واحد <select id="leadershipUnit"></select></label>
+      </div>
+      <div id="leadershipDetails" class="tblwrap"></div>
+    </section>
+  </section>
+</main>
+
 <main id="tab-dash" class="tabpane active">
 
   <section class="management-overview" id="managementOverview" hidden>
@@ -382,6 +401,10 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
     <div class="section-head"><div><h3>حساب‌ها و نقش‌های فعلی</h3><p class="hint">فهرست همهٔ حساب‌های سامانه با نقش، کد پرسنلی و واحد. ساختن حساب فقط از همین صفحه انجام می‌شود.</p></div>
       <button type="button" class="ghost" id="accRefresh">به‌روزرسانی فهرست</button></div>
     <div id="accountsTable" class="tblwrap"></div>
+    <h3>حساب‌های محرمانهٔ مدیریتی</h3>
+    <p class="hint">رمز اولیه فقط یک‌بار نمایش داده می‌شود. آن را خصوصی به دارندهٔ حساب بدهید.</p>
+    <p id="leadershipAccountMsg" class="msg" role="status"></p>
+    <div id="leadershipAccounts" class="tblwrap"></div>
   </section>
 </main>
 
@@ -407,6 +430,13 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
     <div id="catTable" class="tblwrap"></div>
   </section>
 </main>
+
+<dialog id="leadershipPasswordDialog" class="auth-card" aria-labelledby="leadershipPasswordTitle">
+  <h2 id="leadershipPasswordTitle">رمز اولیهٔ یک‌بارنمایش</h2>
+  <p class="hint" id="leadershipPasswordUser"></p>
+  <label>رمز اولیه<input id="leadershipPassword" dir="ltr" readonly autocomplete="off"></label>
+  <form method="dialog"><button type="submit" class="primary">بستن</button></form>
+</dialog>
 
 <dialog id="qualityDialog" class="auth-card" aria-labelledby="qualityTitle">
   <form id="qualityForm">
@@ -445,6 +475,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=admin27"></script>
+<script src="app.js?v=leadership28"></script>
 </body>
 </html>
