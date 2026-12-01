@@ -525,6 +525,9 @@ select:focus,input:focus,textarea:focus{
 .formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
 .formgrid label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:700;color:var(--muted)}
 .formgrid select,.formgrid input{width:100%}
+.letter-number-field{display:grid;gap:7px}
+.formgrid .letter-number-choice{flex-direction:row;align-items:center;gap:8px}
+.formgrid .letter-number-choice input{width:auto;margin:0}
 .drow{display:flex;gap:6px}
 .drow input{min-width:0}
 .hl{background:#eef6ff;border:1px dashed #93c5fd;border-radius:10px;padding:10px 12px;color:#1e40af!important;font-weight:400!important;justify-content:center}
