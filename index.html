@@ -398,12 +398,11 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
   </section>
 
   <section class="card">
-    <div class="section-head"><div><h3>حساب‌ها و نقش‌های فعلی</h3><p class="hint">فهرست همهٔ حساب‌های سامانه با نقش، کد پرسنلی و واحد. ساختن حساب فقط از همین صفحه انجام می‌شود.</p></div>
+    <div class="section-head"><div><h3>حساب‌ها و نقش‌های فعلی</h3><p class="hint">برای صدور رمز تازه، «بازنشانی رمز» را کنار حساب انتخاب کنید. کاربر پس از ورود با رمز موقت باید آن را تغییر دهد.</p></div>
       <button type="button" class="ghost" id="accRefresh">به‌روزرسانی فهرست</button></div>
     <div id="accountsTable" class="tblwrap"></div>
+    <p id="accountPasswordMsg" class="msg err" role="status"></p>
     <h3>حساب‌های محرمانهٔ مدیریتی</h3>
-    <p class="hint">رمز اولیه فقط یک‌بار نمایش داده می‌شود. آن را خصوصی به دارندهٔ حساب بدهید.</p>
-    <p id="leadershipAccountMsg" class="msg" role="status"></p>
     <div id="leadershipAccounts" class="tblwrap"></div>
   </section>
 </main>
@@ -431,11 +430,16 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
   </section>
 </main>
 
-<dialog id="leadershipPasswordDialog" class="auth-card" aria-labelledby="leadershipPasswordTitle">
-  <h2 id="leadershipPasswordTitle">رمز اولیهٔ یک‌بارنمایش</h2>
-  <p class="hint" id="leadershipPasswordUser"></p>
-  <label>رمز اولیه<input id="leadershipPassword" dir="ltr" readonly autocomplete="off"></label>
-  <form method="dialog"><button type="submit" class="primary">بستن</button></form>
+<dialog id="accountPasswordDialog" class="auth-card" aria-labelledby="accountPasswordTitle">
+  <h2 id="accountPasswordTitle">رمز موقت</h2>
+  <p class="hint" id="accountPasswordUser" dir="ltr"></p>
+  <label>رمز موقت<input id="accountTemporaryPassword" dir="ltr" readonly autocomplete="off"></label>
+  <p class="hint">رمز در همین پنجره نمایش داده می‌شود. آن را خصوصی به صاحب حساب بدهید.</p>
+  <form method="dialog" class="actions">
+    <button type="button" class="primary" id="accountCopyPassword">کپی رمز</button>
+    <button type="submit" class="ghost">بستن</button>
+  </form>
+  <p id="accountCopyStatus" class="msg" role="status"></p>
 </dialog>
 
 <dialog id="qualityDialog" class="auth-card" aria-labelledby="qualityTitle">
@@ -475,6 +479,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=leadership28"></script>
+<script src="app.js?v=password-reset29"></script>
 </body>
 </html>

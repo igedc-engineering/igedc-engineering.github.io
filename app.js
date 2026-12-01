@@ -1662,36 +1662,6 @@ function renderLeadershipDetails(){
   $('#leadershipDetails').innerHTML=managementTable(
     ['واحد','کارشناس','فعالیت','منبع','پروژه','ذینفع','نفرساعت','مدرک / موضوع'],rows,'فعالیتی ثبت نشده است.');
 }
-async function loadLeadershipAccounts(){
-  const scope=state.demoScope;
-  if(state.role!=='admin') return;
-  const current=()=>scope===state.demoScope&&state.role==='admin'&&state.tab==='accounts';
-  try{
-    const accounts=await rpc('kpi_leadership_credentials');
-    if(!current()) return;
-    const rows=accounts.map((a,i)=>[esc(a.username),esc(a.name),esc(a.title),
-      a.activated?'فعال':a.issued?'در انتظار تغییر رمز':`<button type="button" class="ghost" data-leadership-issue="${i}">صدور رمز اولیه</button>`]);
-    $('#leadershipAccounts').innerHTML=managementTable(['نام کاربری','نام','سمت','وضعیت / عملیات'],rows,'حسابی ثبت نشده است.');
-    $('#leadershipAccounts').querySelectorAll('[data-leadership-issue]').forEach(button=>{
-      button.onclick=async()=>{
-        const account=accounts[Number(button.dataset.leadershipIssue)];
-        if(!current()||!confirm('رمز اولیه برای '+account.username+' صادر شود؟')) return;
-        button.disabled=true;
-        try{
-          const response=await rpc('kpi_leadership_credentials',{p_username:account.username});
-          if(current()){
-            $('#leadershipPasswordUser').textContent=account.username+' · '+account.title;
-            $('#leadershipPassword').value=response.password;
-            $('#leadershipPasswordDialog').showModal();
-            loadLeadershipAccounts();
-          }
-        }catch(e){if(current()) $('#leadershipAccountMsg').textContent=e.message;}
-        finally{button.disabled=false;}
-      };
-    });
-  }catch(e){if(current()) $('#leadershipAccountMsg').textContent=e.message;}
-}
-
 /* ================= حساب‌ها و نقش‌ها (ادمین) ================= */
 function accMsg(text,error=false){ const el=$('#accMsg'); el.className='msg '+(error?'err':'ok'); el.textContent=text; }
 function roleMsgText(text,error=false){ const el=$('#roleMsg'); el.className='msg '+(error?'err':'ok'); el.textContent=text; }
@@ -1701,21 +1671,78 @@ function randomPassword(len=12){
   let out=''; for(const x of buf){ out+=abc[x%abc.length]; }
   return out;
 }
+let accountPasswordBusy=false;
+function accountPasswordButton(account,index,initial=false){
+  if(!account.can_reset_password) return '—';
+  return `<button type="button" class="ghost" data-account-password="${index}">${initial?'صدور رمز اولیه':'بازنشانی رمز'}</button>`;
+}
 async function loadAccounts(){
   if(state.role!=='admin') return;
+  const scope=state.demoScope;
+  const current=()=>scope===state.demoScope&&state.role==='admin'&&state.tab==='accounts';
   $('#accountsTable').innerHTML=emptyBox('در حال دریافت حساب‌ها…');
+  $('#leadershipAccounts').replaceChildren();
+  $('#accountPasswordMsg').textContent='';
   try{
     const rows=await rpc('kpi_accounts');
-    if(state.role!=='admin') return;
-    renderAccounts(rows);
-  }catch(e){ $('#accountsTable').innerHTML=emptyBox('دریافت فهرست حساب‌ها ناموفق بود: '+e.message); }
+    if(!current()) return;
+    renderAccounts(rows||[]);
+    for(const button of document.querySelectorAll('[data-account-password]')){
+      button.onclick=()=>issueAccountPassword(rows[Number(button.dataset.accountPassword)],button,current);
+    }
+  }catch(e){
+    if(current()) $('#accountsTable').innerHTML=emptyBox('دریافت فهرست حساب‌ها ناموفق بود: '+e.message);
+  }
 }
 function renderAccounts(rows){
-  if(!rows?.length){ $('#accountsTable').innerHTML=emptyBox('حسابی ثبت نشده است.'); return; }
-  const now=faN(rows.length);
-  $('#accountsTable').innerHTML=`<p class="hint">${now} حساب</p><table><thead><tr><th>نام کاربری</th><th>نقش</th><th>کد پرسنلی</th><th>نام / واحد</th><th>وضعیت ورود</th></tr></thead><tbody>${
-    rows.map(r=>`<tr><td class="ltr" dir="auto">${esc(r.username||r.email||'—')}</td><td><span class="catalog-pill${r.role==='none'?' archived':''}">${esc(ROLE_LABEL[r.role]||'بدون نقش')}</span></td><td class="ltr">${esc(r.employee_no||'—')}</td><td dir="auto">${esc([r.name,r.department].filter(Boolean).join(' — ')||'—')}</td><td>${r.active===false?'<span class="catalog-pill archived">کارشناس بایگانی‌شده</span>':r.must_change_password?'<span class="catalog-pill archived">تعویض رمز در ورود اول</span>':'فعال'}</td></tr>`).join('')
-  }</tbody></table>`;
+  const general=[], leadership=[];
+  rows.forEach((account,index)=>{
+    const initial=Boolean(account.leadership_title&&!account.password_issued);
+    const status=initial?'رمز صادر نشده':account.active===false?'کارشناس بایگانی‌شده':
+      account.must_change_password?'در انتظار تغییر رمز':account.role==='none'?'بدون دسترسی':'فعال';
+    const action=accountPasswordButton(account,index,initial);
+    const username=`<span dir="ltr">${esc(account.username||'—')}</span>`;
+    if(account.leadership_title){
+      leadership.push([username,esc(account.name),esc(account.leadership_title),status,action]);
+    }else{
+      general.push([username,esc(ROLE_LABEL[account.role]||'بدون نقش'),esc(account.employee_no||'—'),
+        esc([account.name,account.department].filter(Boolean).join(' — ')||'—'),status,action]);
+    }
+  });
+  $('#accountsTable').innerHTML=managementTable(
+    ['نام کاربری','نقش','کد پرسنلی','نام / واحد','وضعیت ورود','عملیات'],general,'حسابی ثبت نشده است.');
+  $('#leadershipAccounts').innerHTML=managementTable(
+    ['نام کاربری','نام','سمت','وضعیت ورود','عملیات'],leadership,'حسابی ثبت نشده است.');
+}
+async function issueAccountPassword(account,button,current){
+  const dialog=$('#accountPasswordDialog');
+  if(!current()||!account?.can_reset_password||accountPasswordBusy||dialog.open) return;
+  const initial=Boolean(account.leadership_title&&!account.password_issued);
+  const prompt=initial?`رمز اولیه برای «${account.username}» صادر شود؟`:
+    `رمز «${account.username}» بازنشانی شود؟ رمز قبلی باطل می‌شود و نشست‌های این حساب پایان می‌یابد.`;
+  if(!confirm(prompt)) return;
+
+  const msg=$('#accountPasswordMsg');
+  msg.textContent='';
+  accountPasswordBusy=true;
+  button.disabled=true;
+  try{
+    const response=initial
+      ? await rpc('kpi_leadership_credentials',{p_username:account.username})
+      : await rpc('kpi_reset_account_password',{p_user_id:account.user_id});
+    if(!current()) return;
+    $('#accountPasswordUser').textContent=account.username;
+    $('#accountTemporaryPassword').value=response.password;
+    $('#accountCopyStatus').textContent='';
+    dialog.dataset.signOut=String(account.is_self);
+    dialog.showModal();
+    if(!account.is_self) loadAccounts();
+  }catch(e){
+    if(current()) msg.textContent=e.message;
+  }finally{
+    accountPasswordBusy=false;
+    button.disabled=false;
+  }
 }
 function parseStaffBulk(text){
   const roles={expert:'expert',head:'head','کارشناس':'expert','رییس':'head','رییس دپارتمان':'head'};
@@ -2007,27 +2034,28 @@ function selectTab(tab){
   if(tab==='leadership') openLeadershipReport();
   if(tab==='review') openHeadReview();
   if(tab==='catalog') {catMsg('');loadCatalog();}
-  if(tab==='accounts') {accMsg('');loadAccounts();loadLeadershipAccounts();}
+  if(tab==='accounts') {accMsg('');loadAccounts();}
   if(tab==='scores') {$('#scoreMsg').textContent='';loadActivityScores();}
 }
 async function startApp(){
   resetUi();
-  if(baleEntry && await rpc('kpi_bale_pilot_access') !== true){
-    throw new Error('این حساب به داشبورد مهندسی در بله دسترسی ندارد. با ادمین سامانه تماس بگیرید.');
-  }
   const access=await rpc('kpi_access');
   if(access?.must_change_password){
     state.mustChangePassword=true;
     state.leadershipPassword=access.leadership===true;
+    state.passwordReset=access.password_reset===true;
     state.employeeNo=access.employee_no||session.username;
     $('#authScreen').style.display='none'; $('#appRoot').style.display='block';
     $('#appRoot').classList.add('force-password');
-    $('#passwordTitle').textContent='برای ادامه، رمز اولیه را عوض کنید';
-    $('#savePassword').textContent='تغییر رمز و ادامه';
+    $('#passwordTitle').textContent=state.passwordReset?'برای ادامه، رمز موقت را عوض کنید':'برای ادامه، رمز اولیه را عوض کنید';
+    $('#savePassword').textContent=state.passwordReset?'ذخیره و ورود دوباره':'تغییر رمز و ادامه';
     $('#cancelPassword').hidden=true;
     $('#passwordMsg').textContent='برای امنیت حساب، پیش از دسترسی به سامانه یک رمز جدیدِ حداقل ۱۲ کاراکتری انتخاب کنید.';
     $('#passwordDialog').showModal();
     return;
+  }
+  if(baleEntry && await rpc('kpi_bale_pilot_access') !== true){
+    throw new Error('این حساب به داشبورد مهندسی در بله دسترسی ندارد. با ادمین سامانه تماس بگیرید.');
   }
   if(!Object.hasOwn(ROLE_TABS,access.role)) throw new Error('برای این حساب هنوز نقشی تعیین نشده است. با ادمین تماس بگیرید.');
   state.role=access.role; state.employeeId=access.employee_id; state.employeeNo=access.employee_no||null;
@@ -2045,13 +2073,14 @@ async function startApp(){
 function resetUi(){
   ++leadershipRequest;
   leadershipRows=[];
-  for(const id of ['leadershipPeriod','leadershipUnits','leadershipDetails','leadershipAccounts','leadershipMsg','leadershipAccountMsg']){
+  for(const id of ['leadershipPeriod','leadershipUnits','leadershipDetails','leadershipAccounts','leadershipMsg','accountPasswordMsg','accountsTable']){
     document.getElementById(id).replaceChildren();
   }
-  const credentials=$('#leadershipPasswordDialog');
+  const credentials=$('#accountPasswordDialog');
+  delete credentials.dataset.signOut;
   if(credentials.open) credentials.close();
-  $('#leadershipPassword').value='';
-  Object.assign(state,{role:null,employeeId:null,employeeNo:null,mustChangePassword:false,leadershipPassword:false,positionTitle:null,displayName:null,ready:false,tab:null,demo:false,demoData:null,realFilters:null,demoScope:Symbol(),projectLoad:null,deptScope:null,month:null,dept:'',person:'',logs:[],personnel:[],activities:[],activityScoreMap:[],activityScores:[],stakeholders:[],projects:[],submissions:[]});
+  $('#accountTemporaryPassword').value='';
+  Object.assign(state,{role:null,employeeId:null,employeeNo:null,mustChangePassword:false,passwordReset:false,leadershipPassword:false,positionTitle:null,displayName:null,ready:false,tab:null,demo:false,demoData:null,realFilters:null,demoScope:Symbol(),projectLoad:null,deptScope:null,month:null,dept:'',person:'',logs:[],personnel:[],activities:[],activityScoreMap:[],activityScores:[],stakeholders:[],projects:[],submissions:[]});
   personOptions=[];
   closePersonFilter();
   $('#appRoot').classList.remove('force-password');
@@ -2227,7 +2256,24 @@ document.addEventListener('DOMContentLoaded', ()=>{
     finally{ $('#roleSave').disabled=false; }
   };
   $('#btnLogout').onclick=logout;
-  $('#leadershipPasswordDialog').onclose=()=>{$('#leadershipPassword').value='';};
+  const accountPasswordDialog=$('#accountPasswordDialog');
+  accountPasswordDialog.onclose=()=>{
+    $('#accountTemporaryPassword').value='';
+    if(accountPasswordDialog.dataset.signOut==='true'){
+      delete accountPasswordDialog.dataset.signOut;
+      logout();
+    }
+  };
+  $('#accountCopyPassword').onclick=async()=>{
+    const input=$('#accountTemporaryPassword'), status=$('#accountCopyStatus');
+    try{
+      await navigator.clipboard.writeText(input.value);
+      status.textContent='رمز کپی شد.';
+    }catch{
+      input.select();
+      status.textContent='رمز انتخاب شد. آن را کپی کنید.';
+    }
+  };
   $('#leadershipPeriod').onchange=loadLeadershipReport;
   $('#leadershipUnit').onchange=renderLeadershipDetails;
   const passwordDialog=$('#passwordDialog');
@@ -2241,13 +2287,15 @@ document.addEventListener('DOMContentLoaded', ()=>{
     e.preventDefault();
     const password=$('#newPass').value, msg=$('#passwordMsg'), button=$('#savePassword');
     if(password.length<12){ msg.textContent='رمز جدید باید حداقل ۱۲ کاراکتر باشد.'; return; }
-    if(state.leadershipPassword&&new TextEncoder().encode(password).length>72){msg.textContent='رمز جدید طولانی است.';return;}
+    if((state.passwordReset||state.leadershipPassword)&&new TextEncoder().encode(password).length>72){msg.textContent='رمز جدید طولانی است.';return;}
     if(password!==$('#confirmPass').value){ msg.textContent='رمز جدید و تکرار آن یکسان نیستند.'; return; }
     if(!session || !session.access_token){ passwordDialog.close(); showLogin(); return; }
     button.disabled=true; msg.textContent='';
+    const resetting=state.passwordReset;
     try{
-      await authFetch('user', {password}, 'PUT', session.access_token);
-      if(state.mustChangePassword){
+      if(state.passwordReset) await rpc('kpi_finish_password_reset',{p_password:password});
+      else await authFetch('user', {password}, 'PUT', session.access_token);
+      if(state.mustChangePassword&&!resetting){
         if(state.leadershipPassword) await rpc('kpi_finish_leadership_password',{p_password:password});
         else await rpc('kpi_finish_first_login');
         state.mustChangePassword=false;
@@ -2260,7 +2308,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
         $('#authMsg').className='msg ok';
         $('#authMsg').textContent='رمز تغییر کرد. با رمز جدید وارد شوید.';
       }
-    }catch(e){ msg.textContent=state.mustChangePassword?'رمز ذخیره شد اما تکمیل فعال‌سازی انجام نشد؛ دوباره «تغییر رمز و ادامه» را بزنید. '+e.message:'تغییر رمز انجام نشد. اگر نشست منقضی شده است، دوباره وارد شوید.'; }
+    }catch(e){ msg.textContent=resetting?e.message:state.mustChangePassword?'رمز ذخیره شد اما تکمیل فعال‌سازی انجام نشد؛ دوباره «تغییر رمز و ادامه» را بزنید. '+e.message:'تغییر رمز انجام نشد. اگر نشست منقضی شده است، دوباره وارد شوید.'; }
     finally{ button.disabled=false; }
   };
 
