@@ -1479,6 +1479,7 @@ async function runReport(action, extra, success){
     try{
       await loadAll();
       if(action==='submit') {loadReportDeadline();updateDeadlineOverride();}
+      loadRowReviewFeedback();
       if(state.role==='admin') render();
       reportMsg(success);
     }catch(e){ reportMsg(success+' برای دریافت وضعیت جدید، صفحه را تازه کنید.',true); }
@@ -1536,6 +1537,23 @@ function editEntry(l){
   if(l.letter_date){ const [y,m,d]=persianParts(l.letter_date); $('#eDay').value=d; $('#eMon').value=m; $('#eYearD').value=y; }
   updateHint(); renderMyRows(); $('#eHours').focus();
 }
+let rowReviewFeedback={}, rowReviewPeriod='', rowReviewRequest=0;
+async function loadRowReviewFeedback(){
+  if(state.tab!=='form') return;
+  const period=reportPeriod(), key=JSON.stringify(period), scope=state.demoScope, request=++rowReviewRequest;
+  if(key!==rowReviewPeriod){rowReviewFeedback={};rowReviewPeriod=key;}
+  if(!period.p_employee) return;
+  try{
+    const result=await rpc('kpi_activity_review_feedback',period);
+    if(request===rowReviewRequest&&scope===state.demoScope&&state.tab==='form'&&key===JSON.stringify(reportPeriod())){
+      rowReviewFeedback=result||{};
+      renderMyRows();
+    }
+  }catch(e){
+    if(request===rowReviewRequest&&scope===state.demoScope&&state.tab==='form') reportMsg(e.message,true);
+  }
+}
+
 function renderMyRows(){
   if(!state.tabs.includes('form')) return;
   const {p_employee:eid,p_year:y,p_month:m}=reportPeriod();
@@ -1543,7 +1561,7 @@ function renderMyRows(){
   const status=submission?.status;
   const rejection=$('#reportRejection');
   rejection.hidden=!submission?.rejection_reason;
-  rejection.textContent=submission?.rejection_reason?'دلیل بازگشت برای اصلاح · '+submission.rejection_reason:'';
+  rejection.textContent=submission?.rejection_reason||'';
   const pending=status==='pending_review';
   const locked=status==='submitted'||pending;
   const editable=Boolean(eid)&&!locked&&!reportBusy;
@@ -1562,10 +1580,14 @@ function renderMyRows(){
   $('#eReopen').hidden=state.role!=='admin'||!locked;
   $('#eReopen').disabled=reportBusy;
   if(!rows.length){ $('#myRows').innerHTML=emptyBox(eid?'فعالیتی برای این دوره ثبت نشده است.':'کارشناس را انتخاب کنید.'); return; }
-  let h='<table><tr><th>منبع</th><th>فعالیت</th><th>ذینفع</th><th>نفرساعت</th><th>تعداد</th><th>شماره نامه</th><th>تاریخ نامه (میلادی)</th><th></th></tr>';
+  let h='<table><tr><th>منبع</th><th>فعالیت</th><th>ذینفع</th><th>نفرساعت</th><th>تعداد</th><th>شماره نامه</th><th>تاریخ نامه (میلادی)</th><th>نتیجهٔ بررسی</th><th>عملیات</th></tr>';
+  const feedback=rowReviewPeriod===JSON.stringify(reportPeriod())?rowReviewFeedback:{};
   rows.forEach((l,i)=>{
+    const decision=feedback[l.id];
+    const result=decision?.decision==='approved'?'تأیید شد':decision?.decision==='rejected'?
+      `<span class="msg err">${decision.revised?'اصلاح شد':'نیازمند اصلاح'} · ${esc(decision.reason)}</span>`:'—';
     h+=`<tr><td>${esc(SRC_FA[l.source]||l.source)}</td><td>${esc(l.activity?.specific_title||l.activity?.general_fa||'—')}</td><td>${esc(l.stakeholder?.name_fa||'—')}</td><td>${fmt(l.hours)}</td><td>${fmt(l.doc_count)}</td><td dir="auto">${esc(letterNumberLabel(l))}</td><td class="ltr">${esc(l.letter_date||'—')}</td>`+
-      `<td>${editable?`<button class="ghost" data-edit="${i}">ویرایش</button><button class="del" data-delete="${i}">حذف</button>`:''}</td></tr>`;
+      `<td>${result}</td><td>${editable&&decision?.decision!=='approved'?`<button class="ghost" data-edit="${i}">ویرایش</button><button class="del" data-delete="${i}">حذف</button>`:''}</td></tr>`;
   });
   const t=tally(rows);
   h+=`</table><div class="row-total">جمع این ماه: <b>${faN(t.hours)}</b> نفرساعت · <b>${actLabel(t.count)}</b> · ${faN(rows.length)} ردیف ثبت‌شده</div>`;
@@ -1602,54 +1624,61 @@ async function loadHeadReports(message=''){
   const request=++headRequest;
   const current=()=>request===headRequest&&state.role===role&&state.tab==='review';
   const period={p_year:Number($('#reviewYear').value),p_month:Number($('#reviewMonth').value)};
-  $('#reviewReports').replaceChildren();
+  const container=$('#reviewReports');
+  const openReports=new Set([...container.querySelectorAll('details[open]')].map(node=>node.dataset.reviewEmployee));
   headReviewMessage('در حال دریافت گزارش‌ها…');
   try{
     const reports=await rpc('kpi_head_report_queue',period);
     if(!current()) return;
-    headReviewMessage(message||(!reports.length?'گزارشی در انتظار تأیید این دوره نیست.':''));
+    container.replaceChildren();
+    headReviewMessage(message||(!reports.length?'گزارشی در انتظار بررسی این دوره نیست.':''));
     for(const report of reports){
       const block=document.createElement('details');
       block.className='card';
+      block.dataset.reviewEmployee=report.employee_id;
+      block.open=openReports.has(String(report.employee_id))||reports.length===1;
       const summary=document.createElement('summary');
+      const outstanding=report.activities.filter(row=>!row.decision).length;
       summary.textContent=report.name+' ('+report.employee_no+')'+(role==='admin'?' · '+report.department:'')+
-        ' · '+faN(report.activities.length)+' ردیف';
-      const rows=report.activities.map(a=>[SRC_FA[a.source]||a.source,a.activity,a.project,a.stakeholder,
-        fmt(a.hours),fmt(a.count),letterNumberLabel(a),a.letter_date,a.notes,a.quality_reason].map(v=>esc(v||'—')));
+        ' · '+faN(outstanding)+' ردیف در انتظار بررسی';
+      const rows=report.activities.map((row,index)=>{
+        const cells=[SRC_FA[row.source]||row.source,row.activity,row.project,row.stakeholder,
+          fmt(row.hours),fmt(row.count),letterNumberLabel(row),row.letter_date,row.notes,row.quality_reason].map(v=>esc(v||'—'));
+        if(row.decision==='approved') return [...cells,'تأیید شد'];
+        if(row.decision==='rejected') return [...cells,`<span class="msg err">رد شد · ${esc(row.review_reason)}</span>`];
+        return [...cells,`<div class="drow"><button type="button" class="ghost" data-review-row="${index}" data-decision="approved">تأیید ردیف</button><button type="button" class="ghost" data-review-row="${index}" data-decision="rejected">رد ردیف</button></div>`];
+      });
       const table=document.createElement('div');
       table.className='tblwrap';
       table.innerHTML=managementTable(['منبع','فعالیت','پروژه','ذینفع','نفرساعت','تعداد','شماره نامه','تاریخ نامه (میلادی)',
-        'توضیحات','دلیل کنترل کیفیت'],rows,'فعالیتی ثبت نشده است.');
-      const actions=document.createElement('div');
-      actions.className='actions';
-      const approve=document.createElement('button'), reject=document.createElement('button');
-      approve.type=reject.type='button';
-      approve.className='primary';
-      reject.className='ghost';
-      approve.textContent='تأیید و ثبت نهایی';
-      reject.textContent='رد و بازگشت برای اصلاح';
-      const decide=async(reason)=>{
-        if(!current()) return;
-        approve.disabled=reject.disabled=true;
-        try{
-          const payload={...period,p_employee:report.employee_id,p_requested_at:report.requested_at};
-          if(reason===null) await rpc('kpi_approve_monthly_report',payload);
-          else await rpc('kpi_reject_monthly_report',{...payload,p_reason:reason});
-          if(current()) loadHeadReports(reason===null?'گزارش تأیید و نهایی شد.':'گزارش با دلیل ثبت‌شده برای اصلاح برگشت.');
-        }catch(e){
-          if(current()) {headReviewMessage(e.message,true);approve.disabled=reject.disabled=false;}
-        }
-      };
-      approve.onclick=()=>{
-        if(confirm('گزارش '+report.name+' نهایی شود؟')) decide(null);
-      };
-      reject.onclick=async()=>{
-        const reason=await askRejectionReason(report.name);
-        if(reason!==null) decide(reason);
-      };
-      actions.append(approve,reject);
-      block.append(summary,table,actions);
-      $('#reviewReports').append(block);
+        'توضیحات','دلیل کنترل کیفیت','بررسی ردیف'],rows,'فعالیتی ثبت نشده است.');
+      table.querySelectorAll('[data-review-row]').forEach(button=>{
+        button.onclick=async()=>{
+          if(!current()) return;
+          const row=report.activities[Number(button.dataset.reviewRow)], decision=button.dataset.decision;
+          const controls=table.querySelectorAll('button');
+          controls.forEach(control=>control.disabled=true);
+          try{
+            const reason=decision==='rejected'?await askRejectionReason(row.activity+' · '+report.name,'رد ردیف فعالیت'):null;
+            if(!current()||(decision==='rejected'&&reason===null)) return;
+            if(decision==='approved'&&!confirm('این ردیف تأیید شود؟')) return;
+            const result=await rpc('kpi_decide_activity_review',{...period,p_employee:report.employee_id,
+              p_requested_at:report.requested_at,p_id:row.id,p_decision:decision,p_reason:reason});
+            if(!current()) return;
+            const feedback=result.status==='submitted'?'همهٔ ردیف‌ها تأیید شدند و گزارش نهایی شد.':
+              result.status==='draft'?'ردیف‌های ردشده برای اصلاح به ثبت‌کننده برگشتند.':'تصمیم این ردیف ثبت شد.';
+            const statusCell=button.closest('td');
+            statusCell.textContent=decision==='approved'?'تأیید شد':'رد شد · '+reason;
+            await loadHeadReports(feedback);
+          }catch(e){
+            if(current()) headReviewMessage(e.message,true);
+          }finally{
+            if(current()) controls.forEach(control=>control.disabled=false);
+          }
+        };
+      });
+      block.append(summary,table);
+      container.append(block);
     }
   }catch(e){
     if(current()) headReviewMessage(e.message,true);
@@ -2322,6 +2351,7 @@ function selectTab(tab){
     loadReportDeadline(true);
     loadHourSettings();
     loadOwnHourRequests();
+    loadRowReviewFeedback();
   }
   if(tab==='leadership') openLeadershipReport();
   if(tab==='review') openHeadReview();
@@ -2384,6 +2414,9 @@ async function refreshAccessPolicy(){
   }
 }
 function resetUi(){
+  rowReviewFeedback={};
+  rowReviewPeriod='';
+  ++rowReviewRequest;
   ++hourListRequest;
   ++hourFormRequest;
   hourSettings=null;
@@ -2517,6 +2550,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if(sel!=='#ePerson') loadReportDeadline(true);
     updateDeadlineOverride();
     loadOwnHourRequests();
+    loadRowReviewFeedback();
   };
   $('#downloadMonthlyBackup').onclick=()=>downloadMonthlyBackup('json');
   $('#downloadMonthlyBackupWord').onclick=()=>downloadMonthlyBackup('docx');
@@ -2540,6 +2574,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
       if(scope!==state.demoScope||state.role==='admin'||state.tab!=='form'||state.employeeId!==p_employee) return;
       state.submissions=data.submissions;
       renderMyRows();
+      loadRowReviewFeedback();
     }catch{ /* The next refresh retries without interrupting ongoing work. */ }
   },30000);
   document.addEventListener('visibilitychange',()=>{
