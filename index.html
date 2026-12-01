@@ -13,7 +13,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=letter-number30">
+<link rel="stylesheet" href="style.css?v=access-levels31">
 <link rel="stylesheet" href="management.css?v=hint24">
 <link rel="stylesheet" href="industry.css?v=hint24">
 </head>
@@ -57,6 +57,7 @@
     <button class="tab" data-tab="review">بررسی گزارش‌ها</button>
     <button class="tab" data-tab="table">جدول داده‌ها</button>
     <button class="tab" data-tab="accounts">حساب‌ها و نقش‌ها</button>
+    <button class="tab" data-tab="access">سطوح دسترسی</button>
     <button class="tab" data-tab="catalog">فهرست‌های پایه</button>
   </nav>
   <div class="who">
@@ -117,21 +118,22 @@
 
 <!-- ============ تب داشبورد ============ -->
 <main id="tab-leadership" class="tabpane">
-  <section class="card formcard">
+  <section class="card">
     <div class="section-head">
       <div><h3>گزارش‌های نهایی معاونت مهندسی</h3><p class="hint" id="leadershipTitle"></p></div>
-      <label>دوره گزارش <select id="leadershipPeriod"></select></label>
+    </div>
+    <div class="formgrid">
+      <label>دوره گزارش<select id="leadershipPeriod"></select></label>
+      <label id="leadershipUnitLabel" hidden>واحد<select id="leadershipUnit"></select></label>
+      <label id="leadershipPersonLabel" hidden>کارشناس<select id="leadershipPerson"></select></label>
     </div>
     <p id="leadershipMsg" class="msg" role="status"></p>
-    <div id="leadershipUnits" class="tblwrap"></div>
-    <section id="leadershipDetailSection" hidden>
-      <div class="section-head">
-        <h4>جزئیات فعالیت‌های نهایی</h4>
-        <label>واحد <select id="leadershipUnit"></select></label>
-      </div>
-      <div id="leadershipDetails" class="tblwrap"></div>
-    </section>
   </section>
+  <div id="leadershipContent" class="scoped-report"></div>
+</main>
+
+<main id="tab-no-permissions" class="tabpane">
+  <section class="card"><p>در حال حاضر بخشی برای این حساب فعال نیست. برای تغییر دسترسی با ادمین سامانه تماس بگیرید.</p></section>
 </main>
 
 <main id="tab-dash" class="tabpane active">
@@ -299,6 +301,7 @@
       </div>
       <p id="backupFeedback" class="msg" role="status"></p>
     </section>
+    <p id="reportRejection" class="msg err" role="status" hidden></p>
     <p class="hint" id="reportState" aria-live="polite"></p>
     <p class="hint">قبل از ذخیره، ردیف مشابه، کدهای بایگانی‌شده و نفرساعت غیرعادی بررسی می‌شوند.</p>
     <div class="actions">
@@ -363,11 +366,11 @@
       </label>
       <label>نقش
         <select id="accRole">
-          <option value="management">مدیریت</option>
+          <option value="engineering_viewer">معاون مدیر در امور مهندسی</option><option value="management">مدیر امور مهندسی</option><option value="executive_viewer">مدیرعامل</option>
           <option value="admin">ادمین</option>
         </select>
       </label>
-      <label id="accEmployeeLabel">کد پرسنلی<input type="text" id="accEmployee" inputmode="numeric" placeholder="مثلاً 539190"></label>
+      <label id="accEmployeeLabel">کد پرسنلی برای اتصال حساب (اختیاری)<input type="text" id="accEmployee" inputmode="numeric" placeholder="مثلاً 539190"></label>
       <div class="actions"><button type="submit" class="primary" id="accCreate">ساخت حساب و تعیین نقش</button></div>
       <span id="accMsg" class="msg" role="status"></span>
     </form>
@@ -376,7 +379,7 @@
 
   <section class="card formcard">
     <h3>ساخت گروهی حساب‌ها (لیست واحدها و کارشناسان)</h3>
-    <p class="hint">این فرم فقط برای حساب‌های غیرپرسنلیِ مدیریت و ادمین است؛ هر خط: <code dir="ltr">email | management یا admin | رمز اختیاری</code>. برای پرسنل، از فرم بالاتر استفاده کنید تا نام کاربری کد پرسنلی باشد و تعویض رمز در ورود اول اجباری شود.</p>
+    <p class="hint">این فرم فقط برای حساب‌های غیرپرسنلیِ مدیریت و ادمین است؛ هر خط: <code dir="ltr">email | engineering_viewer / management / executive_viewer / admin | رمز اختیاری</code>. برای پرسنل، از فرم بالاتر استفاده کنید تا نام کاربری کد پرسنلی باشد و تعویض رمز در ورود اول اجباری شود.</p>
     <form id="bulkForm" autocomplete="off">
       <textarea id="bulkList" rows="6" dir="ltr" placeholder="manager@company.ir | management | رمزاختیاری
 admin2@company.ir | admin | رمزاختیاری"></textarea>
@@ -394,8 +397,8 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
     <p class="hint">برای حسابی که از قبل ساخته شده، نقش و دسترسی را از این‌جا تعیین کنید. «لغو دسترسی» حساب را حذف نمی‌کند و فقط نقش را برمی‌دارد.</p>
     <form id="roleForm" class="formgrid" autocomplete="off">
       <label>کد پرسنلی / ایمیل حساب<input type="text" required id="roleEmail" placeholder="کد پرسنلی یا ایمیل"></label>
-      <label>نقش<select id="roleType"><option value="expert">کارشناس</option><option value="head">رییس دپارتمان</option><option value="management">مدیریت</option><option value="admin">ادمین</option><option value="none">لغو دسترسی</option></select></label>
-      <label id="roleEmployeeLabel" hidden>کد پرسنلی<input type="text" id="roleEmployee" inputmode="numeric"></label>
+      <label>نقش<select id="roleType"><option value="expert">کارشناس</option><option value="head">رئیس واحد</option><option value="engineering_viewer">معاون مدیر در امور مهندسی</option><option value="management">مدیر امور مهندسی</option><option value="executive_viewer">مدیرعامل</option><option value="admin">ادمین</option><option value="none">لغو دسترسی</option></select></label>
+      <label id="roleEmployeeLabel" hidden>کد پرسنلی برای اتصال حساب<input type="text" id="roleEmployee" inputmode="numeric"></label>
       <div class="actions"><button type="submit" class="primary" id="roleSave">ذخیرهٔ نقش</button></div>
       <span id="roleMsg" class="msg" role="status"></span>
     </form>
@@ -408,6 +411,24 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
     <p id="accountPasswordMsg" class="msg err" role="status"></p>
     <h3>حساب‌های محرمانهٔ مدیریتی</h3>
     <div id="leadershipAccounts" class="tblwrap"></div>
+  </section>
+</main>
+
+<main id="tab-access" class="tabpane">
+  <section class="card formcard">
+    <h3>تنظیم سطوح دسترسی</h3>
+    <p class="hint">تغییرات برای همهٔ حساب‌های همان سطح اعمال می‌شود. دامنهٔ کارشناس به اطلاعات خودش و دامنهٔ رئیس واحد به همان واحد محدود است. ثبت گزارش به اتصال حساب به کد پرسنلی نیاز دارد.</p>
+    <form id="levelForm">
+      <div class="section-head">
+        <label>سطح دسترسی<select id="levelRole"></select></label>
+        <button type="button" class="ghost" id="levelRefresh">بارگذاری دوباره</button>
+      </div>
+      <fieldset id="levelFields" class="level-fields" aria-label="مجوزهای سطح انتخاب‌شده" disabled></fieldset>
+      <div class="actions">
+        <button type="submit" class="primary" id="levelSave" disabled>ذخیرهٔ دسترسی این سطح</button>
+        <p id="levelMsg" class="msg" role="status"></p>
+      </div>
+    </form>
   </section>
 </main>
 
@@ -444,6 +465,18 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
     <button type="submit" class="ghost">بستن</button>
   </form>
   <p id="accountCopyStatus" class="msg" role="status"></p>
+</dialog>
+
+<dialog id="rejectReportDialog" class="auth-card" aria-labelledby="rejectReportTitle">
+  <form id="rejectReportForm">
+    <h2 id="rejectReportTitle">بازگشت گزارش برای اصلاح</h2>
+    <p id="rejectReportName"></p>
+    <label>دلیل رد گزارش<textarea id="rejectReportReason" rows="4" maxlength="1000" required></textarea></label>
+    <div class="actions">
+      <button type="submit" class="primary">ثبت رد گزارش</button>
+      <button type="button" class="ghost" id="rejectReportCancel">انصراف</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="qualityDialog" class="auth-card" aria-labelledby="qualityTitle">
@@ -483,6 +516,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=letter-number30"></script>
+<script src="app.js?v=access-levels31"></script>
 </body>
 </html>

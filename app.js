@@ -7,7 +7,7 @@ const SRC_FA = {pargar:'پرگار', pmis:'PMIS', inquiry:'استعلام', meet
 const COLORS = ['#1d5bd8','#12b886','#7048e8','#f59f00','#e64980','#15aabf','#2f9e44','#e8590c','#495057','#845ef7'];
 
 const state = { logs:[], personnel:[], activities:[], activityScoreMap:[], activityScores:[], stakeholders:[], projects:[], submissions:[],
-                month:null, dept:'', person:'' };
+                month:null, dept:'', person:'', tabs:[], permissions:[] };
 
 const $ = s => document.querySelector(s);
 const baleEntry = new URLSearchParams(window.location.search).get('entry')==='bale';
@@ -100,9 +100,20 @@ async function api(path, opts={}){
 }
 
 /* ================= بارگذاری بر اساس نقش ================= */
-const ROLE_LABEL={admin:'ادمین',management:'مدیریت',head:'رییس دپارتمان',expert:'کارشناس',engineering_viewer:'مدیریت مهندسی',executive_viewer:'مدیریت ارشد'};
-const ROLE_TABS={admin:['dash','review','scores','form','table','accounts','catalog'],management:['dash','scores'],
-                 head:['dash','review','scores','table','catalog'],expert:['form'],engineering_viewer:['leadership'],executive_viewer:['leadership']};
+const ROLE_LABEL={
+  admin:'ادمین',expert:'کارشناس',head:'رئیس واحد',engineering_viewer:'معاون مدیر در امور مهندسی',
+  management:'مدیر امور مهندسی',executive_viewer:'مدیرعامل'
+};
+const ADMIN_TABS=['dash','review','scores','form','table','accounts','access','catalog'];
+function tabsForAccess(access){
+  if(access.role==='admin') return ADMIN_TABS;
+  const permissions=access.permissions||[];
+  const tabs=[];
+  if(access.employee_id&&permissions.includes('own_entry')) tabs.push('form');
+  if(permissions.some(p=>['organization','units','people','projects','stakeholders','activities','sources'].includes(p))) tabs.push('leadership');
+  if(access.role==='head'&&permissions.includes('review')) tabs.push('review');
+  return tabs;
+}
 function rpc(name, payload={}){
   return api('rpc/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
 }
@@ -118,22 +129,22 @@ async function allPages(path){
 async function loadAll(){
   const role=state.role, initial=!state.ready,scope=state.demoScope;
   let data;
-  if(role==='management') data=await rpc('kpi_management_overview');
-  else if(role==='head') data=await rpc('kpi_dashboard');
-  else if(role==='expert') data=await rpc('kpi_expert_form');
-  else if(role==='admin') {
+  if(role==='admin') {
     const [logs,personnel,activities,stakeholders,projects,submissions,activityScoreMap]=await Promise.all([
       allPages('activity_logs?select=id,period_year,period_month,hours,doc_count,source,letter_number,no_letter_number,letter_date,notes,quality_reason,activity_id,stakeholder_id,project_id,employee:personnel(id,department:departments(id,name_fa),name_en),activity:activities(general_fa,specific_title,effort_score,value_score),stakeholder:stakeholders(name_fa)&order=id'),
       allPages('personnel?select=id,employee_no,name_en,active,department:departments(id,name_fa)&order=name_en,id'),
       allPages('activities?select=id,general_fa,specific_title,effort_score,value_score,avg_hours_doc&order=general_fa,id'),
       allPages('stakeholders?select=id,name_fa,active&order=name_fa,id'),
       allPages('projects?select=id,name_fa,active&order=name_fa,id'),
-      allPages('monthly_submissions?select=employee_id,period_year,period_month,status&order=id'),
+      allPages('monthly_submissions?select=employee_id,period_year,period_month,status,rejection_reason&order=id'),
       rpc('kpi_effort_score_map'),
     ]);
     data={logs,personnel,activities,stakeholders,projects,submissions,activityScoreMap};
-  } else throw new Error('برای این حساب هنوز نقشی تعیین نشده است. با ادمین تماس بگیرید.');
-  if(role!=='expert'&&role!=='management') data.projectLoad=await rpc('kpi_project_load',{p_demo:false}).catch(()=>null);
+    data.projectLoad=await rpc('kpi_project_load',{p_demo:false}).catch(()=>null);
+  } else {
+    if(!state.tabs.includes('form')) return;
+    data=await rpc('kpi_expert_form');
+  }
   if(!session || state.role!==role || state.demoScope!==scope) return;
   const {projectLoad=null,logs,personnel,activities=[],stakeholders=[],projects=[],submissions,scope:deptScope=null,activityScoreMap=[]}=data;
   if(role==='admin'&&Array.isArray(activityScoreMap)){
@@ -141,19 +152,19 @@ async function loadAll(){
     logs.forEach(l=>{const key=`${l.employee?.department?.id}:${l.activity_id}`;if(l.activity&&scoreMap.has(key))l.activity.effort_score=scoreMap.get(key);});
   }
   Object.assign(state,{logs,personnel,activities,activityScoreMap,stakeholders,projects,submissions,projectLoad,deptScope,loadedAt:new Date()});
-  const months=[...new Set((role==='management'?[...logs,...submissions]:logs).map(periodKey))].sort((a,b)=>a-b);
+  const months=[...new Set(logs.map(periodKey))].sort((a,b)=>a-b);
   const now=new Intl.DateTimeFormat('en-US-u-ca-persian',{year:'numeric',month:'numeric',timeZone:'Asia/Tehran'}).formatToParts(new Date());
   const yr=Number(now.find(p=>p.type==='year').value), mo=Number(now.find(p=>p.type==='month').value);
   state.month=months.includes(state.month)?state.month:(months.at(-1)||yr*100+mo);
-  if(role!=='expert') fillDashboardFilters();
-  if(role==='admin'||role==='expert'){
+  if(role==='admin') fillDashboardFilters();
+  if(state.tabs.includes('form')){
     const year=initial?yr:Number($('#eYear').value)||yr, month=initial?mo:Number($('#eMonth').value)||mo;
-    const person=role==='expert'?state.employeeId:(initial?'':$('#ePerson').value);
+    const person=role!=='admin'?state.employeeId:(initial?'':$('#ePerson').value);
     const years=[...new Set([yr-1,yr,yr+1,year,...months.map(m=>Math.floor(m/100)),...submissions.map(s=>s.period_year)])].sort((a,b)=>a-b);
     fillSelect('#eYear',years.map(v=>({v,t:v})),year);
     fillSelect('#eMonth',FA_MONTHS.map((t,i)=>({v:i+1,t})),month);
     fillSelect('#ePerson',[...(role==='admin'?[{v:'',t:'انتخاب کارشناس'}]:[]),...personnel.filter(p=>p.active).map(p=>({v:p.id,t:`${p.name_en} (${p.employee_no}) — ${p.department.name_fa}`}))],person);
-    $('#ePerson').disabled=role==='expert';
+    $('#ePerson').disabled=role!=='admin';
     fillSelect('#eStake',[{v:'',t:'—'},...stakeholders.filter(s=>s.active!==false).map(s=>({v:s.id,t:s.name_fa}))],initial?'':$('#eStake').value);
     fillSelect('#eProject',[{v:'',t:'—'},...projects.map(p=>({v:p.id,t:p.name_fa}))],initial?'':$('#eProject').value);
     if(initial) fillReportSources();
@@ -161,7 +172,7 @@ async function loadAll(){
   }
   state.ready=true;
   const n=logs.reduce((sum,l)=>sum+(l.event_count??1),0);
-  $('#loadState').textContent=role==='expert'?'فرم گزارش ماهانهٔ شما':`${fmt(n)} رویداد · ${personnel.length} نفر`;
+  $('#loadState').textContent=role!=='admin'?'فرم گزارش ماهانهٔ شما':`${fmt(n)} رویداد · ${personnel.length} نفر`;
 }
 
 function fillSelect(sel, items, val){
@@ -1130,7 +1141,7 @@ const REPORT_SOURCES=[
 ];
 const HIDDEN_EXPERT_SOURCES=new Set(['pargar','pmis']);
 function fillReportSources(selected=state.role==='admin'?'pargar':''){
-  const isExpert=state.role==='expert';
+  const isExpert=state.role!=='admin';
   const options=REPORT_SOURCES.filter(option=>!isExpert||!HIDDEN_EXPERT_SOURCES.has(option.v));
   fillSelect('#eSource',[{v:'',t:'انتخاب منبع ثبت'},...options],selected);
   if(selected&&!options.some(option=>option.v===selected)){
@@ -1158,7 +1169,7 @@ function sourceActivities(src){
   return state.activities.filter(rules[src]||(()=>true));
 }
 function expertTechnicalInquiryLabel(activity){
-  if(state.role==='expert' && activity?.general_fa==='استعلام مهندسی' && activity.specific_title?.trim()==='استعلام فنی'){
+  if(state.role!=='admin' && activity?.general_fa==='استعلام مهندسی' && activity.specific_title?.trim()==='استعلام فنی'){
     return 'استعلام فنی / بررسی مدارک فنی';
   }
   return null;
@@ -1250,14 +1261,14 @@ function applyReportDeadline(data,key,fillAdmin){
 }
 
 function renderReportDeadline(){
-  if(state.tab!=='form'||!['admin','expert'].includes(state.role)) return;
+  if(state.tab!=='form'||!state.tabs.includes('form')) return;
   const matching=deadlineStatus?.key===deadlinePeriodKey()?deadlineStatus:null;
   const remaining=matching?.cutoff==null?null:matching.cutoff-matching.server-(performance.now()-matching.received);
   const expired=remaining!==null&&remaining<=0;
   const summary=$('#deadlineSummary'), timer=$('#deadlineCountdown');
   const message=matching?.error?'دریافت مهلت ممکن نشد. دوباره تلاش می‌شود.':
     !matching?'در حال دریافت مهلت…':
-    matching.overrideOpen&&expired?'ادمین مهلت این گزارش را برای یک ارسال باز کرده است.':
+    matching.overrideOpen&&expired?'ارسال این گزارش برای یک بار مجاز است.':
     remaining===null?'برای این دوره مهلتی تعیین نشده است.':
     `${expired?'مهلت به پایان رسیده است':'پایان مهلت'} · ${deadlineDateFormat.format(matching.cutoff)} به وقت تهران`;
   if(summary.textContent!==message) summary.textContent=message;
@@ -1268,11 +1279,11 @@ function renderReportDeadline(){
     const values=[Math.floor(seconds/86400),Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60];
     timer.textContent=values.map((value,i)=>`${faN(value)} ${['روز','ساعت','دقیقه','ثانیه'][i]}`).join(' و ');
   }
-  $('#eSubmitMonth').disabled=!reportSubmitReady||(state.role==='expert'&&(!matching||matching.error||(expired&&!matching.overrideOpen)));
+  $('#eSubmitMonth').disabled=!reportSubmitReady||(state.role!=='admin'&&(!matching||matching.error||(expired&&!matching.overrideOpen)));
 }
 
 async function loadReportDeadline(fillAdmin=false){
-  if(state.tab!=='form'||!['admin','expert'].includes(state.role)) return;
+  if(state.tab!=='form'||!state.tabs.includes('form')) return;
   const period=deadlinePeriod(), key=deadlinePeriodKey(period), scope=state.demoScope;
   if(deadlineStatus?.key!==key){
     deadlineStatus=null;
@@ -1473,7 +1484,7 @@ async function runReport(action, extra, success){
     }catch(e){ reportMsg(success+' برای دریافت وضعیت جدید، صفحه را تازه کنید.',true); }
   }catch(e){
     reportMsg(e.message,true);
-    if(action==='submit'&&state.role==='expert') loadReportDeadline();
+    if(action==='submit'&&state.role!=='admin') loadReportDeadline();
   }
   finally{ reportBusy=false; renderMyRows(); }
 }
@@ -1481,7 +1492,7 @@ async function submitLog(){
   try{
     const source=$('#eSource').value;
     const aid=Number($('#eActivity').value), hours=Number($('#eHours').value||0), docs=Number($('#eDocs').value||0);
-    if(!source||(state.role==='expert'&&editing===null&&HIDDEN_EXPERT_SOURCES.has(source))) throw new Error('منبع ثبت را انتخاب کنید.');
+    if(!source||(state.role!=='admin'&&editing===null&&HIDDEN_EXPERT_SOURCES.has(source))) throw new Error('منبع ثبت را انتخاب کنید.');
     if(!reportPeriod().p_employee || !aid) throw new Error('کارشناس و فعالیت را انتخاب کنید.');
     if(!Number.isFinite(hours)||hours<0||!Number.isInteger(docs)||docs<0||(hours===0&&docs===0)) throw new Error('نفرساعت یا تعداد معتبر وارد کنید.');
     const noLetterNumber=$('#eNoLetterNumber').checked;
@@ -1526,18 +1537,22 @@ function editEntry(l){
   updateHint(); renderMyRows(); $('#eHours').focus();
 }
 function renderMyRows(){
-  if(!['admin','expert'].includes(state.role)) return;
+  if(!state.tabs.includes('form')) return;
   const {p_employee:eid,p_year:y,p_month:m}=reportPeriod();
-  const status=state.submissions.find(s=>s.employee_id===eid&&s.period_year===y&&s.period_month===m)?.status;
+  const submission=state.submissions.find(s=>s.employee_id===eid&&s.period_year===y&&s.period_month===m);
+  const status=submission?.status;
+  const rejection=$('#reportRejection');
+  rejection.hidden=!submission?.rejection_reason;
+  rejection.textContent=submission?.rejection_reason?'دلیل بازگشت برای اصلاح · '+submission.rejection_reason:'';
   const pending=status==='pending_review';
   const locked=status==='submitted'||pending;
   const editable=Boolean(eid)&&!locked&&!reportBusy;
   const rows=state.logs.filter(l=>l.employee?.id===eid&&l.period_year===y&&l.period_month===m);
-  $('#reportState').textContent=!eid?'ابتدا کارشناس را انتخاب کنید.':pending?'در انتظار تأیید رئیس واحد. ویرایش قفل است.':locked?'گزارش ثبت نهایی شده و قفل است.':status==='draft'?'پیش‌نویس. هنوز برای بررسی ارسال نشده است.':'هنوز گزارشی برای این ماه ارسال نشده است.';
+  $('#reportState').textContent=!eid?'ابتدا کارشناس را انتخاب کنید.':pending?'در انتظار بررسی. ویرایش قفل است.':locked?'گزارش ثبت نهایی شده و قفل است.':status==='draft'?'پیش‌نویس. هنوز برای بررسی ارسال نشده است.':'هنوز گزارشی برای این ماه ارسال نشده است.';
   for(const s of formFields) $(s).disabled=!editable;
   syncLetterNumberField();
   $('#eYear').disabled=$('#eMonth').disabled=reportBusy;
-  $('#ePerson').disabled=state.role==='expert'||reportBusy;
+  $('#ePerson').disabled=state.role!=='admin'||reportBusy;
   $('#eSubmit').disabled=!editable;
   $('#eSubmit').textContent=editing?'ذخیرهٔ ویرایش':'ذخیرهٔ فعالیت';
   $('#eCancelEdit').hidden=!editing||locked;
@@ -1607,29 +1622,32 @@ async function loadHeadReports(message=''){
         'توضیحات','دلیل کنترل کیفیت'],rows,'فعالیتی ثبت نشده است.');
       const actions=document.createElement('div');
       actions.className='actions';
-      const button=document.createElement('button');
-      button.type='button';
-      button.className='primary';
-      button.textContent='تأیید و ثبت نهایی';
-      button.onclick=async()=>{
-        if(!current()||!confirm('گزارش '+report.name+' به‌صورت نهایی ثبت شود؟')) return;
-        button.disabled=true;
+      const approve=document.createElement('button'), reject=document.createElement('button');
+      approve.type=reject.type='button';
+      approve.className='primary';
+      reject.className='ghost';
+      approve.textContent='تأیید و ثبت نهایی';
+      reject.textContent='رد و بازگشت برای اصلاح';
+      const decide=async(reason)=>{
+        if(!current()) return;
+        approve.disabled=reject.disabled=true;
         try{
-          await rpc('kpi_approve_monthly_report',{...period,p_employee:report.employee_id,p_requested_at:report.requested_at});
-          if(!current()) return;
-          loadHeadReports('گزارش تأیید و نهایی شد.');
-          try{
-            await loadAll();
-            if(state.role===role&&state.tab==='dash') render();
-          }catch{
-            if(state.role===role&&state.tab==='review')
-              headReviewMessage('گزارش نهایی شد. برای تازه‌سازی داشبورد، صفحه را دوباره باز کنید.');
-          }
+          const payload={...period,p_employee:report.employee_id,p_requested_at:report.requested_at};
+          if(reason===null) await rpc('kpi_approve_monthly_report',payload);
+          else await rpc('kpi_reject_monthly_report',{...payload,p_reason:reason});
+          if(current()) loadHeadReports(reason===null?'گزارش تأیید و نهایی شد.':'گزارش با دلیل ثبت‌شده برای اصلاح برگشت.');
         }catch(e){
-          if(current()) {headReviewMessage(e.message,true);button.disabled=false;}
+          if(current()) {headReviewMessage(e.message,true);approve.disabled=reject.disabled=false;}
         }
       };
-      actions.append(button);
+      approve.onclick=()=>{
+        if(confirm('گزارش '+report.name+' نهایی شود؟')) decide(null);
+      };
+      reject.onclick=async()=>{
+        const reason=await askRejectionReason(report.name);
+        if(reason!==null) decide(reason);
+      };
+      actions.append(approve,reject);
       block.append(summary,table,actions);
       $('#reviewReports').append(block);
     }
@@ -1639,48 +1657,154 @@ async function loadHeadReports(message=''){
 }
 
 /* ================= گزارش‌های فقط‌خواندنی مدیریت ================= */
-let leadershipRequest=0,leadershipRows=[];
+let leadershipRequest=0;
 async function openLeadershipReport(){
   const scope=state.demoScope;
-  $('#leadershipTitle').textContent=state.positionTitle||'';
+  $('#leadershipTitle').textContent=ROLE_LABEL[state.role];
+  $('#leadershipContent').replaceChildren();
+  const date=new Intl.DateTimeFormat('en-US-u-ca-persian',{timeZone:'Asia/Tehran',year:'numeric',month:'numeric'})
+    .formatToParts(new Date());
+  const year=Number(date.find(p=>p.type==='year').value), month=Number(date.find(p=>p.type==='month').value);
+  const fallback=year*100+month;
+  fillSelect('#leadershipUnit',[{v:'',t:'همه واحدها'}],'');
+  fillSelect('#leadershipPerson',[{v:'',t:'همه نفرات'}],'');
+  $('#leadershipUnitLabel').hidden=!state.permissions.includes('units');
+  $('#leadershipPersonLabel').hidden=!state.permissions.includes('people');
   try{
-    const periods=await rpc('kpi_leadership_report');
+    const periods=await rpc('kpi_scoped_report');
     if(scope!==state.demoScope||state.tab!=='leadership') return;
-    const options=periods.map(({year,month})=>({v:year*100+month,t:FA_MONTHS[month-1]+' '+faN(year)}));
-    fillSelect('#leadershipPeriod',options,options[0]?.v);
+    const options=[...new Set([fallback,...periods.map(p=>p.year*100+p.month)])].sort((a,b)=>b-a);
+    fillSelect('#leadershipPeriod',options.map(v=>({v,t:FA_MONTHS[v%100-1]+' '+faN(Math.floor(v/100))})),options[0]);
     await loadLeadershipReport();
-  }catch(e){if(scope===state.demoScope) $('#leadershipMsg').textContent=e.message;}
+  }catch(e){if(scope===state.demoScope&&state.tab==='leadership') $('#leadershipMsg').textContent=e.message;}
 }
 async function loadLeadershipReport(){
-  const seq=++leadershipRequest,scope=state.demoScope,value=Number($('#leadershipPeriod').value);
-  $('#leadershipUnits').replaceChildren();
-  $('#leadershipDetailSection').hidden=true;
-  $('#leadershipMsg').textContent=value?'در حال دریافت گزارش…':'گزارش نهایی‌ای برای نمایش وجود ندارد.';
+  const request=++leadershipRequest, scope=state.demoScope, value=Number($('#leadershipPeriod').value);
+  const unit=$('#leadershipUnit'), person=$('#leadershipPerson'), content=$('#leadershipContent');
+  const departmentId=Number(unit.value)||null, personId=Number(person.value)||null;
+  content.replaceChildren();
   if(!value) return;
-  const current=()=>seq===leadershipRequest&&scope===state.demoScope&&state.tab==='leadership';
+  $('#leadershipMsg').textContent='در حال دریافت گزارش…';
+  const current=()=>request===leadershipRequest&&scope===state.demoScope&&state.tab==='leadership';
   try{
-    const data=await rpc('kpi_leadership_report',{p_year:Math.floor(value/100),p_month:value%100});
+    const data=await rpc('kpi_scoped_report',{
+      p_year:Math.floor(value/100),p_month:value%100,p_department:departmentId,p_employee:personId
+    });
     if(!current()) return;
     $('#leadershipMsg').textContent='';
-    const rows=data.units.map(u=>[u.department,faN(u.reports),faN(u.hours),faN(u.activities),faN(u.documents)].map(esc));
-    $('#leadershipUnits').innerHTML=managementTable(['واحد','گزارش‌های نهایی','نفرساعت','تعداد فعالیت','مدرک / موضوع'],
-      rows,'گزارش نهایی‌ای در این دوره وجود ندارد.');
-    leadershipRows=data.details||[];
-    if(state.role==='engineering_viewer'){
-      $('#leadershipDetailSection').hidden=false;
-      fillSelect('#leadershipUnit',[{v:'',t:'همه واحدها'},...data.units.map(u=>({v:u.department,t:u.department}))],'');
-      renderLeadershipDetails();
+    if(data.units&&!departmentId) fillSelect('#leadershipUnit',[{v:'',t:'همه واحدها'},...data.units.map(u=>({v:u.id,t:u.name}))],'');
+    if(data.people&&!personId) fillSelect('#leadershipPerson',[{v:'',t:'همه نفرات'},...data.people.map(p=>({v:p.id,t:p.name}))],'');
+
+    if(data.organization){
+      const summary=document.createElement('section');
+      summary.className='management-kpis';
+      const metrics=[['نفرساعت',data.organization.hours],['تعداد فعالیت',data.organization.activities],
+        ['مدرک / موضوع',data.organization.documents],['گزارش‌های نهایی',data.organization.reports],
+        ['مجموع ارزش',data.organization.value],['مجموع تلاش',data.organization.effort],
+        ['نسبت ارزش به تلاش',data.organization.effort>0?data.organization.value/data.organization.effort:null]];
+      summary.innerHTML=metrics.map(([label,value])=>`<article class="card"><h3>${label}</h3><strong>${value===null?'—':faN(value)}</strong></article>`).join('');
+      content.append(summary);
+    }
+
+    const columns=['نفرساعت','تعداد فعالیت','مدرک / موضوع'];
+    const measures=row=>[faN(row.hours),faN(row.activities),faN(row.documents)];
+    if(data.units) addScopedTable(content,'عملکرد واحدها',['واحد','گزارش‌های نهایی',...columns],
+      data.units.map(u=>[u.name,faN(u.reports),...measures(u)]));
+    if(data.people){
+      const unitsVisible=state.permissions.includes('units');
+      addScopedTable(content,state.role==='head'?'نفرات زیرمجموعه':'عملکرد نفرات',
+        ['نام',...(unitsVisible?['واحد']:[]),'وضعیت',...columns],
+        data.people.map(p=>[p.name,...(unitsVisible?[p.unit]:[]),p.submitted?'نهایی':'فاقد گزارش نهایی',...measures(p)]));
+    }
+    for(const [key,title] of [['projects','پروژه‌ها'],['stakeholders','ذینفعان'],['activities','فعالیت‌ها'],['sources','منابع ثبت']]){
+      if(state.permissions.includes(key)) addScopedTable(content,title,['عنوان',...columns,'ارزش','تلاش'],
+        (data[key]||[]).map(row=>[(key==='sources'?SRC_FA[row.name]:null)||row.name||'ثبت نشده',...measures(row),faN(row.value),faN(row.effort)]));
+    }
+    if(data.details){
+      const optional=[['activities','فعالیت','activity'],['projects','پروژه','project'],['stakeholders','ذینفع','stakeholder']]
+        .filter(([key])=>state.permissions.includes(key));
+      addScopedTable(content,'جزئیات فعالیت‌های نهایی',[
+        ...optional.map(([,label])=>label),...(state.permissions.includes('sources')?['منبع']:[]),'نفرساعت','مدرک / موضوع','شماره نامه','تاریخ نامه','توضیحات'
+      ],data.details.map(row=>[...optional.map(([, ,key])=>row[key]),...(state.permissions.includes('sources')?[SRC_FA[row.source]||row.source]:[]),faN(row.hours),
+        faN(row.documents),letterNumberLabel(row),row.letter_date,row.notes]));
     }
   }catch(e){if(current()) $('#leadershipMsg').textContent=e.message;}
 }
-function renderLeadershipDetails(){
-  const unit=$('#leadershipUnit').value;
-  const rows=leadershipRows.filter(a=>!unit||a.department===unit).map(a=>
-    [a.department,a.name,a.activity,SRC_FA[a.source]||a.source,a.project,a.stakeholder,faN(a.hours),faN(a.documents)]
-      .map(x=>esc(x??'—')));
-  $('#leadershipDetails').innerHTML=managementTable(
-    ['واحد','کارشناس','فعالیت','منبع','پروژه','ذینفع','نفرساعت','مدرک / موضوع'],rows,'فعالیتی ثبت نشده است.');
+function addScopedTable(content,title,columns,rows){
+  const section=document.createElement('section');
+  section.className='card';
+  const heading=document.createElement('h3');
+  heading.textContent=title;
+  const table=document.createElement('div');
+  table.className='tblwrap';
+  table.innerHTML=managementTable(columns,rows.map(row=>row.map(value=>esc(value??'—'))),'داده‌ای برای نمایش وجود ندارد.');
+  section.append(heading,table);
+  content.append(section);
 }
+
+const LEVEL_ROLES=['expert','head','engineering_viewer','management','executive_viewer'];
+const PERMISSION_LABELS={
+  own_entry:'ثبت و ویرایش گزارش خود',review:'تأیید یا رد گزارش زیرمجموعه',organization:'خلاصه عملکرد',
+  units:'عملکرد واحدها',people:'مشاهده نفرات و جزئیات فردی',stakeholders:'گزارش ذینفعان',
+  activities:'گزارش فعالیت‌ها',projects:'گزارش پروژه‌ها',sources:'گزارش منابع ثبت'
+};
+let levelSettings=null,levelRequest=0;
+function drawLevelPermissions(){
+  const role=$('#levelRole').value, values=levelSettings?.[role], fields=$('#levelFields');
+  fields.replaceChildren();
+  fields.disabled=!values;
+  $('#levelSave').disabled=!values;
+  if(!values) return;
+  for(const [key,name] of Object.entries(PERMISSION_LABELS)){
+    if(key==='review'&&role!=='head') continue;
+    const label=document.createElement('label');
+    const box=document.createElement('input');
+    box.type='checkbox';
+    box.value=key;
+    box.checked=values.permissions.includes(key);
+    label.append(box,document.createTextNode(name));
+    fields.append(label);
+  }
+}
+async function loadLevelPermissions(){
+  const scope=state.demoScope, request=++levelRequest;
+  const current=()=>scope===state.demoScope&&request===levelRequest&&state.tab==='access';
+  levelSettings=null;
+  drawLevelPermissions();
+  $('#levelMsg').className='msg';
+  $('#levelMsg').textContent='در حال دریافت مجوزها…';
+  try{
+    const values=await rpc('kpi_role_permissions');
+    if(!current()) return;
+    levelSettings=values;
+    drawLevelPermissions();
+    $('#levelMsg').textContent='';
+  }catch(e){if(current()) $('#levelMsg').textContent=e.message;}
+}
+async function saveLevelPermissions(event){
+  event.preventDefault();
+  const role=$('#levelRole').value, values=levelSettings?.[role], scope=state.demoScope;
+  if(state.role!=='admin'||!values||$('#levelSave').disabled) return;
+  const request=++levelRequest;
+  const current=()=>request===levelRequest&&scope===state.demoScope&&state.tab==='access';
+  const permissions=[...$('#levelFields').querySelectorAll('input:checked')].map(input=>input.value);
+  $('#levelFields').disabled=$('#levelRole').disabled=$('#levelSave').disabled=true;
+  const msg=$('#levelMsg');
+  msg.textContent='در حال ذخیره…';
+  try{
+    const saved=await rpc('kpi_save_role_permissions',{p_role:role,p_permissions:permissions,p_version:values.version});
+    if(!current()) return;
+    levelSettings[role]=saved;
+    drawLevelPermissions();
+    msg.className='msg ok';
+    msg.textContent='دسترسی‌های این سطح ذخیره شد.';
+  }catch(e){
+    if(current()){msg.className='msg err';msg.textContent=e.message;}
+  }finally{
+    if(current()) $('#levelFields').disabled=$('#levelRole').disabled=$('#levelSave').disabled=false;
+  }
+}
+
 /* ================= حساب‌ها و نقش‌ها (ادمین) ================= */
 function accMsg(text,error=false){ const el=$('#accMsg'); el.className='msg '+(error?'err':'ok'); el.textContent=text; }
 function roleMsgText(text,error=false){ const el=$('#roleMsg'); el.className='msg '+(error?'err':'ok'); el.textContent=text; }
@@ -1716,13 +1840,13 @@ async function loadAccounts(){
 function renderAccounts(rows){
   const general=[], leadership=[];
   rows.forEach((account,index)=>{
-    const initial=Boolean(account.leadership_title&&!account.password_issued);
+    const initial=Boolean(account.leadership_title&&!account.password_issued&&['engineering_viewer','management','executive_viewer'].includes(account.role));
     const status=initial?'رمز صادر نشده':account.active===false?'کارشناس بایگانی‌شده':
       account.must_change_password?'در انتظار تغییر رمز':account.role==='none'?'بدون دسترسی':'فعال';
     const action=accountPasswordButton(account,index,initial);
     const username=`<span dir="ltr">${esc(account.username||'—')}</span>`;
     if(account.leadership_title){
-      leadership.push([username,esc(account.name),esc(account.leadership_title),status,action]);
+      leadership.push([username,esc(account.name),esc(account.leadership_title),esc(ROLE_LABEL[account.role]||'بدون نقش'),status,action]);
     }else{
       general.push([username,esc(ROLE_LABEL[account.role]||'بدون نقش'),esc(account.employee_no||'—'),
         esc([account.name,account.department].filter(Boolean).join(' — ')||'—'),status,action]);
@@ -1731,12 +1855,12 @@ function renderAccounts(rows){
   $('#accountsTable').innerHTML=managementTable(
     ['نام کاربری','نقش','کد پرسنلی','نام / واحد','وضعیت ورود','عملیات'],general,'حسابی ثبت نشده است.');
   $('#leadershipAccounts').innerHTML=managementTable(
-    ['نام کاربری','نام','سمت','وضعیت ورود','عملیات'],leadership,'حسابی ثبت نشده است.');
+    ['نام کاربری','نام','سمت','سطح دسترسی','وضعیت ورود','عملیات'],leadership,'حسابی ثبت نشده است.');
 }
 async function issueAccountPassword(account,button,current){
   const dialog=$('#accountPasswordDialog');
   if(!current()||!account?.can_reset_password||accountPasswordBusy||dialog.open) return;
-  const initial=Boolean(account.leadership_title&&!account.password_issued);
+  const initial=Boolean(account.leadership_title&&!account.password_issued&&['engineering_viewer','management','executive_viewer'].includes(account.role));
   const prompt=initial?`رمز اولیه برای «${account.username}» صادر شود؟`:
     `رمز «${account.username}» بازنشانی شود؟ رمز قبلی باطل می‌شود و نشست‌های این حساب پایان می‌یابد.`;
   if(!confirm(prompt)) return;
@@ -1833,14 +1957,14 @@ async function createAccountsBulk(e){
   loadAccounts();
 }
 function parseBulk(text){
-  const roles={management:'management',admin:'admin','مدیریت':'management','ادمین':'admin'};
+  const roles={management:'management',engineering_viewer:'engineering_viewer',executive_viewer:'executive_viewer',admin:'admin','مدیریت':'management','ادمین':'admin'};
   return String(text||'').split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map((line,i)=>{
     const parts=line.split(/[|,;\t]/).map(x=>x.trim());
     const email=(parts[0]||'').toLowerCase(), roleKey=(parts[1]||'').toLowerCase(), role=roles[roleKey]||roles[parts[1]]||null;
     const password=parts[2]||'';
     let error=null;
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) error='ایمیل نامعتبر';
-    else if(!role) error='نقش باید management یا admin باشد؛ پرسنل را با کد بسازید';
+    else if(!role) error='نقش مدیریتی یا ادمین را وارد کنید؛ حساب پرسنل را با کد بسازید.';
     else if(password&&password.length<8) error='رمز کوتاه‌تر از ۸ کاراکتر';
     return {line:i+1,email,employeeNo:'',role,password,error};
   });
@@ -1987,6 +2111,24 @@ function submitCatalog(e){
   changeCatalog({p_kind:kind,p_action:'add',p_name:$('#catName').value.trim(),p_meta:meta},'مورد جدید به فهرست اضافه شد.');
 }
 
+function askRejectionReason(name){
+  const dialog=$('#rejectReportDialog'),form=$('#rejectReportForm'),input=$('#rejectReportReason');
+  form.reset();
+  dialog.returnValue='';
+  $('#rejectReportName').textContent=name;
+  dialog.showModal();
+  return new Promise(resolve=>{
+    form.onsubmit=event=>{
+      event.preventDefault();
+      if(input.value.trim()) dialog.close('reject');
+      else input.focus();
+    };
+    dialog.addEventListener('close',()=>{
+      resolve(dialog.returnValue==='reject'?input.value.trim():null);
+      form.reset();
+    },{once:true});
+  });
+}
 function askQualityReason(warnings){
   const dialog=$('#qualityDialog'),form=$('#qualityForm'),reason=$('#qualityReason');
   $('#qualityWarnings').replaceChildren(...warnings.map(w=>{const li=document.createElement('li');li.textContent=w;return li;}));
@@ -2031,13 +2173,14 @@ function syncFilters(){ // حفظ مقادیر بعد از reload
 }
 
 function selectTab(tab){
-  if(!ROLE_TABS[state.role]?.includes(tab)) return;
+  if(tab!==null&&!state.tabs.includes(tab)) return;
   document.querySelectorAll('.tab[data-tab]').forEach(b=>{
     b.classList.toggle('active',b.dataset.tab===tab);
-    b.style.display=ROLE_TABS[state.role].includes(b.dataset.tab)?'':'none';
+    b.style.display=state.tabs.includes(b.dataset.tab)?'':'none';
   });
   document.querySelectorAll('.tabpane').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
   state.tab=tab;
+  $('#tab-no-permissions').classList.toggle('active',tab===null);
   $('#managementHero').hidden=tab!=='dash'||!officialManagement();
   $('#btnPrint').hidden=tab!=='dash'||!['admin','management','head'].includes(state.role);
   if(tab!=='dash') exitDemo();
@@ -2054,11 +2197,12 @@ function selectTab(tab){
   if(tab==='review') openHeadReview();
   if(tab==='catalog') {catMsg('');loadCatalog();}
   if(tab==='accounts') {accMsg('');loadAccounts();}
+  if(tab==='access'){ $('#levelRole').disabled=false; loadLevelPermissions(); }
   if(tab==='scores') {$('#scoreMsg').textContent='';loadActivityScores();}
 }
-async function startApp(){
+async function startApp(access=null){
   resetUi();
-  const access=await rpc('kpi_access');
+  access=access||await rpc('kpi_access');
   if(access?.must_change_password){
     state.mustChangePassword=true;
     state.leadershipPassword=access.leadership===true;
@@ -2076,30 +2220,55 @@ async function startApp(){
   if(baleEntry && await rpc('kpi_bale_pilot_access') !== true){
     throw new Error('این حساب به داشبورد مهندسی در بله دسترسی ندارد. با ادمین سامانه تماس بگیرید.');
   }
-  if(!Object.hasOwn(ROLE_TABS,access.role)) throw new Error('برای این حساب هنوز نقشی تعیین نشده است. با ادمین تماس بگیرید.');
-  state.role=access.role; state.employeeId=access.employee_id; state.employeeNo=access.employee_no||null;
-  const tabsNav = document.querySelector('nav.tabs');
-  if(tabsNav) tabsNav.classList.toggle('single-tab', ROLE_TABS[state.role].length <= 1);
+  if(!Object.hasOwn(ROLE_LABEL,access.role)) throw new Error('برای این حساب هنوز نقشی تعیین نشده است. با ادمین تماس بگیرید.');
+  state.role=access.role; state.employeeId=access.employee_id; state.departmentId=access.department_id; state.employeeNo=access.employee_no||null;
+  state.permissions=access.permissions||[];
+  state.tabs=tabsForAccess(access);
+  $('nav.tabs').classList.toggle('single-tab',state.tabs.length<=1);
   state.positionTitle=access.position_title;
   state.displayName=access.display_name;
-  if(!['executive_viewer','engineering_viewer'].includes(state.role)){
-    await loadAll();
-    if(state.role!=='expert') render();
-  }
-  selectTab(ROLE_TABS[state.role][0]);
+  if(state.role==='admin'||state.tabs.includes('form')) await loadAll();
+  if(state.role==='admin') render();
+  else $('#loadState').textContent=ROLE_LABEL[state.role];
+  selectTab(state.tabs[0]||null);
   showApp();
+}
+async function refreshAccessPolicy(){
+  if(!session||!state.role||document.hidden) return;
+  const scope=state.demoScope;
+  try{
+    const access=await rpc('kpi_access');
+    if(scope!==state.demoScope) return;
+    const permissions=access.permissions||[];
+    if(access.role===state.role&&access.employee_id===state.employeeId&&access.department_id===state.departmentId&&
+      permissions.length===state.permissions.length&&permissions.every(p=>state.permissions.includes(p))) return;
+    showLogin();
+    await startApp(access);
+  }catch(e){
+    if(scope!==state.demoScope&&state.role) return;
+    if(!state.role){
+      showLogin();
+      $('#authMsg').textContent=e.message;
+    }
+  }
 }
 function resetUi(){
   ++leadershipRequest;
-  leadershipRows=[];
-  for(const id of ['leadershipPeriod','leadershipUnits','leadershipDetails','leadershipAccounts','leadershipMsg','accountPasswordMsg','accountsTable']){
+  ++levelRequest;
+  levelSettings=null;
+  $('#levelFields').replaceChildren();
+  $('#levelMsg').textContent='';
+  $('#reportRejection').hidden=true;
+  $('#reportRejection').textContent='';
+  if($('#rejectReportDialog').open) $('#rejectReportDialog').close();
+  for(const id of ['leadershipPeriod','leadershipUnit','leadershipPerson','leadershipContent','leadershipAccounts','leadershipMsg','accountPasswordMsg','accountsTable']){
     document.getElementById(id).replaceChildren();
   }
   const credentials=$('#accountPasswordDialog');
   delete credentials.dataset.signOut;
   if(credentials.open) credentials.close();
   $('#accountTemporaryPassword').value='';
-  Object.assign(state,{role:null,employeeId:null,employeeNo:null,mustChangePassword:false,passwordReset:false,leadershipPassword:false,positionTitle:null,displayName:null,ready:false,tab:null,demo:false,demoData:null,realFilters:null,demoScope:Symbol(),projectLoad:null,deptScope:null,month:null,dept:'',person:'',logs:[],personnel:[],activities:[],activityScoreMap:[],activityScores:[],stakeholders:[],projects:[],submissions:[]});
+  Object.assign(state,{role:null,tabs:[],permissions:[],employeeId:null,departmentId:null,employeeNo:null,mustChangePassword:false,passwordReset:false,leadershipPassword:false,positionTitle:null,displayName:null,ready:false,tab:null,demo:false,demoData:null,realFilters:null,demoScope:Symbol(),projectLoad:null,deptScope:null,month:null,dept:'',person:'',logs:[],personnel:[],activities:[],activityScoreMap:[],activityScores:[],stakeholders:[],projects:[],submissions:[]});
   personOptions=[];
   closePersonFilter();
   $('#appRoot').classList.remove('force-password');
@@ -2143,7 +2312,9 @@ function resetUi(){
   for(const sel of ['#tblWrap','#myRows','#loadState','#whoami','#eMsg','#roleMsg','#reportState']) $(sel).textContent='';
   document.querySelectorAll('.chart,.kpi-v,.kpi-d,.kpi-count').forEach(el=>el.textContent='');
   document.querySelectorAll('.tabpane').forEach(p=>p.classList.remove('active'));
-  for(const s of ['#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes']) $(s).value='';
+  for(const s of ['#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes','#eLetterNumber']) $(s).value='';
+  $('#eNoLetterNumber').checked=false;
+  syncLetterNumberField();
   fillSelect('#eSource',[{v:'',t:'انتخاب منبع ثبت'}],'');
   $('#roleForm').reset();
   $('#roleType').dispatchEvent(new Event('change'));
@@ -2214,8 +2385,9 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('#deadlineForm').onsubmit=e=>{e.preventDefault();saveReportDeadline();};
   $('#deadlineClear').onclick=()=>{if(confirm('مهلت ارسال نهایی این دوره برداشته شود؟')) saveReportDeadline(true);};
   setInterval(renderReportDeadline,1000);
+  setInterval(refreshAccessPolicy,30000);
   setInterval(async()=>{
-    if(document.hidden||state.role!=='expert'||state.tab!=='form') return;
+    if(document.hidden||state.role==='admin'||state.tab!=='form') return;
     loadReportDeadline();
     const {p_employee,p_year,p_month}=reportPeriod();
     if(!state.submissions.some(s=>s.employee_id===p_employee&&s.period_year===p_year&&
@@ -2223,31 +2395,34 @@ document.addEventListener('DOMContentLoaded', ()=>{
     try{
       const scope=state.demoScope;
       const data=await rpc('kpi_expert_form');
-      if(scope!==state.demoScope||state.role!=='expert'||state.tab!=='form'||state.employeeId!==p_employee) return;
+      if(scope!==state.demoScope||state.role==='admin'||state.tab!=='form'||state.employeeId!==p_employee) return;
       state.submissions=data.submissions;
       renderMyRows();
     }catch{ /* The next refresh retries without interrupting ongoing work. */ }
   },30000);
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden&&state.role==='expert'&&state.tab==='form') loadReportDeadline();
+    refreshAccessPolicy();
+    if(!document.hidden&&state.role!=='admin'&&state.tab==='form') loadReportDeadline();
   });
   $('#reviewMonth').onchange=$('#reviewYear').onchange=$('#reviewRefresh').onclick=()=>loadHeadReports();
   $('#eSubmit').onclick=submitLog;
   $('#eNoLetterNumber').onchange=syncLetterNumberField;
   $('#eCancelEdit').onclick=()=>{ clearEntry(); renderMyRows(); };
   $('#eSubmitMonth').onclick=()=>{
-    if(confirm('گزارش برای بررسی رئیس واحد ارسال و ویرایش آن قفل می‌شود. ارسال شود؟')) runReport('submit',{},'گزارش برای بررسی رئیس واحد ارسال شد.');
+    if(confirm(state.role==='head'?'گزارش شما برای بررسی ادمین ارسال و قفل شود؟':'گزارش برای بررسی ارسال و قفل شود؟')) runReport('submit',{},'گزارش برای بررسی ارسال شد.');
   };
   $('#eReopen').onclick=()=>{
     if(confirm('گزارش به پیش‌نویس برگردد تا قابل اصلاح باشد؟')) runReport('reopen',{},'گزارش برای اصلاح باز شد.');
   };
   $('#roleType').onchange=()=>{
     const needsEmployee=['expert','head'].includes($('#roleType').value);
-    $('#roleEmployeeLabel').hidden=!needsEmployee; $('#roleEmployee').required=needsEmployee;
+    $('#roleEmployeeLabel').hidden=$('#roleType').value==='none'||$('#roleType').value==='admin'; $('#roleEmployee').required=needsEmployee;
+    if($('#roleEmployeeLabel').hidden) $('#roleEmployee').value='';
   };
   const accRoleChange=()=>{
     const needsEmployee=['expert','head'].includes($('#accRole').value);
-    $('#accEmployeeLabel').hidden=!needsEmployee; $('#accEmployee').required=needsEmployee;
+    $('#accEmployeeLabel').hidden=$('#accRole').value==='admin'; $('#accEmployee').required=needsEmployee;
+    if($('#accEmployeeLabel').hidden) $('#accEmployee').value='';
   };
   $('#accRole').onchange=accRoleChange; accRoleChange();
   $('#accPassGen').onclick=()=>{ $('#accPass').value=randomPassword(12); accMsg('رمز پیشنهادی ساخته شد؛ قبل از دادن به فرد، ذخیره‌اش کنید.'); };
@@ -2270,7 +2445,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if((role==='admin'||role==='none')&&!confirm('نقش انتخاب‌شده برای این حساب اعمال شود؟')) return;
     $('#roleSave').disabled=true; msg.textContent='';
     try{
-      await rpc('kpi_set_role',{p_email:email,p_role:role,p_employee_no:['expert','head'].includes(role)?asciiDigits($('#roleEmployee').value).trim():null});
+      await rpc('kpi_set_role',{p_email:email,p_role:role,p_employee_no:asciiDigits($('#roleEmployee').value).trim()||null});
       msg.className='msg ok'; msg.textContent=role==='none'?'دسترسی حساب لغو شد.':'نقش حساب ذخیره شد.';
     }catch(e){ msg.className='msg err'; msg.textContent=e.message; }
     finally{ $('#roleSave').disabled=false; }
@@ -2294,8 +2469,14 @@ document.addEventListener('DOMContentLoaded', ()=>{
       status.textContent='رمز انتخاب شد. آن را کپی کنید.';
     }
   };
-  $('#leadershipPeriod').onchange=loadLeadershipReport;
-  $('#leadershipUnit').onchange=renderLeadershipDetails;
+  fillSelect('#levelRole',LEVEL_ROLES.map(v=>({v,t:ROLE_LABEL[v]})),'expert');
+  $('#levelRole').onchange=drawLevelPermissions;
+  $('#levelRefresh').onclick=loadLevelPermissions;
+  $('#levelForm').onsubmit=saveLevelPermissions;
+  $('#rejectReportCancel').onclick=()=>$('#rejectReportDialog').close();
+  $('#leadershipPeriod').onchange=()=>{ $('#leadershipPerson').value='';loadLeadershipReport(); };
+  $('#leadershipUnit').onchange=()=>{ $('#leadershipPerson').value='';loadLeadershipReport(); };
+  $('#leadershipPerson').onchange=loadLeadershipReport;
   const passwordDialog=$('#passwordDialog');
   $('#btnPassword').onclick=()=>{
     $('#passwordForm').reset(); $('#passwordMsg').textContent=''; passwordDialog.showModal();
