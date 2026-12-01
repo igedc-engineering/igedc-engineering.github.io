@@ -1600,6 +1600,7 @@ function renderMyRows(){
 
 /* ================= بررسی رئیس واحد ================= */
 let headRequest=0;
+let reviewDecisionBusy=false;
 function openHeadReview(){
   if(!$('#reviewYear').options.length){
     const today=new Intl.DateTimeFormat('en-US-u-ca-persian',{
@@ -1652,32 +1653,40 @@ async function loadHeadReports(message=''){
       table.className='tblwrap';
       table.innerHTML=managementTable(['منبع','فعالیت','پروژه','ذینفع','نفرساعت','تعداد','شماره نامه','تاریخ نامه (میلادی)',
         'توضیحات','دلیل کنترل کیفیت','بررسی ردیف'],rows,'فعالیتی ثبت نشده است.');
-      table.querySelectorAll('[data-review-row]').forEach(button=>{
+      const actions=document.createElement('div');
+      actions.className='actions';
+      actions.innerHTML='<button type="button" class="primary" data-review-all data-decision="approved">تأیید همه</button>'+
+        '<button type="button" class="ghost" data-review-all data-decision="rejected">رد همه</button>';
+      block.append(summary,actions,table);
+      const controls=block.querySelectorAll('[data-review-row], [data-review-all]');
+      controls.forEach(button=>{
         button.onclick=async()=>{
-          if(!current()) return;
-          const row=report.activities[Number(button.dataset.reviewRow)], decision=button.dataset.decision;
-          const controls=table.querySelectorAll('button');
+          if(!current()||reviewDecisionBusy) return;
+          const all=button.hasAttribute('data-review-all'), decision=button.dataset.decision;
+          const row=all?null:report.activities[Number(button.dataset.reviewRow)];
+          const allRows=`همهٔ ${faN(report.activities.length)} ردیف گزارش ${report.name}`;
+          const target=all?allRows:row.activity+' · '+report.name;
+          reviewDecisionBusy=true;
           controls.forEach(control=>control.disabled=true);
           try{
-            const reason=decision==='rejected'?await askRejectionReason(row.activity+' · '+report.name,'رد ردیف فعالیت'):null;
+            const reason=decision==='rejected'?await askRejectionReason(target,all?'رد همهٔ ردیف‌ها':'رد ردیف فعالیت'):null;
             if(!current()||(decision==='rejected'&&reason===null)) return;
-            if(decision==='approved'&&!confirm('این ردیف تأیید شود؟')) return;
+            if(decision==='approved'&&!confirm(all?`${allRows} تأیید و گزارش نهایی شود؟`:'این ردیف تأیید شود؟')) return;
             const result=await rpc('kpi_decide_activity_review',{...period,p_employee:report.employee_id,
-              p_requested_at:report.requested_at,p_id:row.id,p_decision:decision,p_reason:reason});
+              p_requested_at:report.requested_at,p_id:row?.id??null,p_decision:decision,p_reason:reason});
             if(!current()) return;
             const feedback=result.status==='submitted'?'همهٔ ردیف‌ها تأیید شدند و گزارش نهایی شد.':
               result.status==='draft'?'ردیف‌های ردشده برای اصلاح به ثبت‌کننده برگشتند.':'تصمیم این ردیف ثبت شد.';
-            const statusCell=button.closest('td');
-            statusCell.textContent=decision==='approved'?'تأیید شد':'رد شد · '+reason;
+            if(row) button.closest('td').textContent=decision==='approved'?'تأیید شد':'رد شد · '+reason;
             await loadHeadReports(feedback);
           }catch(e){
             if(current()) headReviewMessage(e.message,true);
           }finally{
-            if(current()) controls.forEach(control=>control.disabled=false);
+            reviewDecisionBusy=false;
+            controls.forEach(control=>control.disabled=false);
           }
         };
       });
-      block.append(summary,table);
       container.append(block);
     }
   }catch(e){
