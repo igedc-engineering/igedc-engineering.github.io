@@ -53,6 +53,7 @@
     <button class="tab active" data-tab="dash">داشبورد</button>
     <button class="tab" data-tab="scores">امتیازدهی فعالیت‌ها</button>
     <button class="tab" data-tab="form">فرم ورود ماهانه</button>
+    <button class="tab" data-tab="review">بررسی گزارش‌ها</button>
     <button class="tab" data-tab="table">جدول داده‌ها</button>
     <button class="tab" data-tab="accounts">حساب‌ها و نقش‌ها</button>
     <button class="tab" data-tab="catalog">فهرست‌های پایه</button>
@@ -240,7 +241,7 @@
       <label>توضیحات <input type="text" id="eNotes" placeholder="عنوان/توضیح (اختیاری)"></label>
     </div>
     <section class="report-deadline" id="reportDeadline" aria-labelledby="deadlineTitle">
-      <h4 id="deadlineTitle">مهلت ارسال نهایی</h4>
+      <h4 id="deadlineTitle">مهلت ارسال برای بررسی</h4>
       <p id="deadlineSummary" role="status"></p>
       <p id="deadlineCountdown" role="timer" aria-live="off" hidden></p>
       <form id="deadlineForm" hidden>
@@ -274,13 +275,28 @@
     <div class="actions">
       <button class="primary" id="eSubmit">ذخیرهٔ فعالیت</button>
       <button class="ghost" id="eCancelEdit" hidden>انصراف از ویرایش</button>
-      <button class="ghost" id="eSubmitMonth">ارسال نهایی گزارش ماه</button>
+      <button class="ghost" id="eSubmitMonth">ارسال برای بررسی رئیس واحد</button>
       <button class="ghost" id="eReopen" hidden>بازگشایی گزارش</button>
       <span id="eMsg" class="msg"></span>
     </div>
 
     <h3>فعالیت‌های گزارش انتخابی</h3>
     <div id="myRows" class="minitable">—</div>
+  </section>
+</main>
+
+<!-- ============ تأیید گزارش توسط رئیس واحد ============ -->
+<main id="tab-review" class="tabpane">
+  <section class="card formcard">
+    <h3>گزارش‌های در انتظار تأیید</h3>
+    <p class="hint">فعالیت‌های گزارش را بازبینی کنید. با تأیید شما گزارش ثبت نهایی می‌شود.</p>
+    <div class="formgrid">
+      <label>ماه <select id="reviewMonth"></select></label>
+      <label>سال <select id="reviewYear"></select></label>
+    </div>
+    <div class="actions"><button type="button" class="ghost" id="reviewRefresh">به‌روزرسانی</button></div>
+    <p id="reviewMsg" class="msg" role="status"></p>
+    <div id="reviewReports"></div>
   </section>
 </main>
 
@@ -423,6 +439,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=backup25"></script>
+<script src="app.js?v=approval26"></script>
 </body>
 </html>

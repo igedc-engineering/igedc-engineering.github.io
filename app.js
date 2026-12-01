@@ -102,7 +102,7 @@ async function api(path, opts={}){
 /* ================= بارگذاری بر اساس نقش ================= */
 const ROLE_LABEL={admin:'ادمین',management:'مدیریت',head:'رییس دپارتمان',expert:'کارشناس'};
 const ROLE_TABS={admin:['dash','scores','form','table','accounts','catalog'],management:['dash','scores'],
-                 head:['dash','scores','table','catalog'],expert:['form']};
+                 head:['dash','review','scores','table','catalog'],expert:['form']};
 function rpc(name, payload={}){
   return api('rpc/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
 }
@@ -1479,10 +1479,11 @@ function renderMyRows(){
   if(!['admin','expert'].includes(state.role)) return;
   const {p_employee:eid,p_year:y,p_month:m}=reportPeriod();
   const status=state.submissions.find(s=>s.employee_id===eid&&s.period_year===y&&s.period_month===m)?.status;
-  const locked=status==='submitted';
+  const pending=status==='pending_review';
+  const locked=status==='submitted'||pending;
   const editable=Boolean(eid)&&!locked&&!reportBusy;
   const rows=state.logs.filter(l=>l.employee?.id===eid&&l.period_year===y&&l.period_month===m);
-  $('#reportState').textContent=!eid?'ابتدا کارشناس را انتخاب کنید.':locked?'ارسال نهایی شده؛ گزارش قفل است.':status==='draft'?'پیش‌نویس؛ هنوز ارسال نهایی نشده است.':'هنوز گزارشی برای این ماه ارسال نشده است.';
+  $('#reportState').textContent=!eid?'ابتدا کارشناس را انتخاب کنید.':pending?'در انتظار تأیید رئیس واحد. ویرایش قفل است.':locked?'گزارش ثبت نهایی شده و قفل است.':status==='draft'?'پیش‌نویس. هنوز برای بررسی ارسال نشده است.':'هنوز گزارشی برای این ماه ارسال نشده است.';
   for(const s of formFields) $(s).disabled=!editable;
   $('#eYear').disabled=$('#eMonth').disabled=reportBusy;
   $('#ePerson').disabled=state.role==='expert'||reportBusy;
@@ -1507,6 +1508,81 @@ function renderMyRows(){
   $('#myRows').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{
     if(confirm('این فعالیت حذف شود؟')) runReport('delete',{p_id:rows[b.dataset.delete].id},'فعالیت حذف شد.');
   });
+}
+
+/* ================= بررسی رئیس واحد ================= */
+let headRequest=0;
+function openHeadReview(){
+  if(!$('#reviewYear').options.length){
+    const today=new Intl.DateTimeFormat('en-US-u-ca-persian',{
+      year:'numeric',month:'numeric',timeZone:'Asia/Tehran'
+    }).formatToParts(new Date());
+    const year=Number(today.find(x=>x.type==='year').value);
+    const month=Number(today.find(x=>x.type==='month').value);
+    const years=Array.from({length:year-1299},(_,i)=>year+1-i);
+    fillSelect('#reviewYear',years.map(v=>({v,t:String(v)})),year);
+    fillSelect('#reviewMonth',FA_MONTHS.map((t,i)=>({v:i+1,t})),month);
+  }
+  loadHeadReports();
+}
+function headReviewMessage(message,error=false){
+  const el=$('#reviewMsg');
+  el.className='msg '+(error?'err':'ok');
+  el.textContent=message;
+}
+async function loadHeadReports(message=''){
+  if(state.role!=='head'||state.tab!=='review') return;
+  const request=++headRequest;
+  const current=()=>request===headRequest&&state.role==='head'&&state.tab==='review';
+  const period={p_year:Number($('#reviewYear').value),p_month:Number($('#reviewMonth').value)};
+  $('#reviewReports').replaceChildren();
+  headReviewMessage('در حال دریافت گزارش‌ها…');
+  try{
+    const reports=await rpc('kpi_head_report_queue',period);
+    if(!current()) return;
+    headReviewMessage(message||(!reports.length?'گزارشی در انتظار تأیید این دوره نیست.':''));
+    for(const report of reports){
+      const block=document.createElement('details');
+      block.className='card';
+      const summary=document.createElement('summary');
+      summary.textContent=report.name+' ('+report.employee_no+') · '+faN(report.activities.length)+' ردیف';
+      const rows=report.activities.map(a=>[SRC_FA[a.source]||a.source,a.activity,a.project,a.stakeholder,
+        fmt(a.hours),fmt(a.count),a.letter_date,a.notes,a.quality_reason].map(v=>esc(v||'—')));
+      const table=document.createElement('div');
+      table.className='tblwrap';
+      table.innerHTML=managementTable(['منبع','فعالیت','پروژه','ذینفع','نفرساعت','تعداد','تاریخ نامه (میلادی)',
+        'توضیحات','دلیل کنترل کیفیت'],rows,'فعالیتی ثبت نشده است.');
+      const actions=document.createElement('div');
+      actions.className='actions';
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='primary';
+      button.textContent='تأیید و ثبت نهایی';
+      button.onclick=async()=>{
+        if(!current()||!confirm('گزارش '+report.name+' به‌صورت نهایی ثبت شود؟')) return;
+        button.disabled=true;
+        try{
+          await rpc('kpi_approve_monthly_report',{...period,p_employee:report.employee_id,p_requested_at:report.requested_at});
+          if(!current()) return;
+          loadHeadReports('گزارش تأیید و نهایی شد.');
+          try{
+            await loadAll();
+            if(state.role==='head'&&state.tab==='dash') render();
+          }catch{
+            if(state.role==='head'&&state.tab==='review')
+              headReviewMessage('گزارش نهایی شد. برای تازه‌سازی داشبورد، صفحه را دوباره باز کنید.');
+          }
+        }catch(e){
+          if(current()) {headReviewMessage(e.message,true);button.disabled=false;}
+        }
+      };
+      actions.append(button);
+      block.append(summary,table,actions);
+      $('#reviewReports').append(block);
+    }
+  }catch(e){
+    if(current()) headReviewMessage(e.message,true);
+  }
 }
 
 /* ================= حساب‌ها و نقش‌ها (ادمین) ================= */
@@ -1803,6 +1879,7 @@ function selectTab(tab){
     renderMyRows();
     loadReportDeadline(true);
   }
+  if(tab==='review') openHeadReview();
   if(tab==='catalog') {catMsg('');loadCatalog();}
   if(tab==='accounts') {accMsg('');loadAccounts();}
   if(tab==='scores') {$('#scoreMsg').textContent='';loadActivityScores();}
@@ -1843,6 +1920,10 @@ function resetUi(){
   $('#passwordTitle').textContent='تغییر رمز عبور';
   $('#savePassword').textContent='ذخیره و ورود دوباره';
   if($('#passwordDialog').open) $('#passwordDialog').close();
+  ++headRequest;
+  $('#reviewYear').replaceChildren();
+  $('#reviewReports').replaceChildren();
+  $('#reviewMsg').textContent='';
   editing=null;reportBusy=false;
   deadlineStatus=null;deadlineSaving=false;reportSubmitReady=false;++deadlineRequest;
   $('#deadlineClear').disabled=false;
@@ -1940,14 +2021,28 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('#deadlineForm').onsubmit=e=>{e.preventDefault();saveReportDeadline();};
   $('#deadlineClear').onclick=()=>{if(confirm('مهلت ارسال نهایی این دوره برداشته شود؟')) saveReportDeadline(true);};
   setInterval(renderReportDeadline,1000);
-  setInterval(()=>{if(state.role==='expert'&&state.tab==='form') loadReportDeadline();},30000);
+  setInterval(async()=>{
+    if(document.hidden||state.role!=='expert'||state.tab!=='form') return;
+    loadReportDeadline();
+    const {p_employee,p_year,p_month}=reportPeriod();
+    if(!state.submissions.some(s=>s.employee_id===p_employee&&s.period_year===p_year&&
+      s.period_month===p_month&&s.status==='pending_review')) return;
+    try{
+      const scope=state.demoScope;
+      const data=await rpc('kpi_expert_form');
+      if(scope!==state.demoScope||state.role!=='expert'||state.tab!=='form'||state.employeeId!==p_employee) return;
+      state.submissions=data.submissions;
+      renderMyRows();
+    }catch{ /* The next refresh retries without interrupting ongoing work. */ }
+  },30000);
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden&&state.role==='expert'&&state.tab==='form') loadReportDeadline();
   });
+  $('#reviewMonth').onchange=$('#reviewYear').onchange=$('#reviewRefresh').onclick=()=>loadHeadReports();
   $('#eSubmit').onclick=submitLog;
   $('#eCancelEdit').onclick=()=>{ clearEntry(); renderMyRows(); };
   $('#eSubmitMonth').onclick=()=>{
-    if(confirm('پس از ارسال نهایی، گزارش قفل می‌شود. ارسال شود؟')) runReport('submit',{},'گزارش ارسال و قفل شد.');
+    if(confirm('گزارش برای بررسی رئیس واحد ارسال و ویرایش آن قفل می‌شود. ارسال شود؟')) runReport('submit',{},'گزارش برای بررسی رئیس واحد ارسال شد.');
   };
   $('#eReopen').onclick=()=>{
     if(confirm('گزارش به پیش‌نویس برگردد تا قابل اصلاح باشد؟')) runReport('reopen',{},'گزارش برای اصلاح باز شد.');
