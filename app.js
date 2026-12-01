@@ -101,7 +101,7 @@ async function api(path, opts={}){
 
 /* ================= بارگذاری بر اساس نقش ================= */
 const ROLE_LABEL={admin:'ادمین',management:'مدیریت',head:'رییس دپارتمان',expert:'کارشناس'};
-const ROLE_TABS={admin:['dash','scores','form','table','accounts','catalog'],management:['dash','scores'],
+const ROLE_TABS={admin:['dash','review','scores','form','table','accounts','catalog'],management:['dash','scores'],
                  head:['dash','review','scores','table','catalog'],expert:['form']};
 function rpc(name, payload={}){
   return api('rpc/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -1239,7 +1239,7 @@ function tehranDeadlineInput(date,time){
 
 function applyReportDeadline(data,key,fillAdmin){
   deadlineStatus={key,cutoff:data.deadline_at?Date.parse(data.deadline_at):null,
-    server:Date.parse(data.server_now),received:performance.now()};
+    server:Date.parse(data.server_now),received:performance.now(),overrideOpen:data.override_open===true};
   if(fillAdmin&&state.role==='admin'){
     const [day,time]=data.tehran_local?.split('T')||[];
     $('#deadlineDate').value=day?persianParts(day).map(p=>String(p).padStart(2,'0')).join('/'):'';
@@ -1257,6 +1257,7 @@ function renderReportDeadline(){
   const summary=$('#deadlineSummary'), timer=$('#deadlineCountdown');
   const message=matching?.error?'دریافت مهلت ممکن نشد. دوباره تلاش می‌شود.':
     !matching?'در حال دریافت مهلت…':
+    matching.overrideOpen&&expired?'ادمین مهلت این گزارش را برای یک ارسال باز کرده است.':
     remaining===null?'برای این دوره مهلتی تعیین نشده است.':
     `${expired?'مهلت به پایان رسیده است':'پایان مهلت'} · ${deadlineDateFormat.format(matching.cutoff)} به وقت تهران`;
   if(summary.textContent!==message) summary.textContent=message;
@@ -1267,7 +1268,7 @@ function renderReportDeadline(){
     const values=[Math.floor(seconds/86400),Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60];
     timer.textContent=values.map((value,i)=>`${faN(value)} ${['روز','ساعت','دقیقه','ثانیه'][i]}`).join(' و ');
   }
-  $('#eSubmitMonth').disabled=!reportSubmitReady||(state.role==='expert'&&(!matching||matching.error||expired));
+  $('#eSubmitMonth').disabled=!reportSubmitReady||(state.role==='expert'&&(!matching||matching.error||(expired&&!matching.overrideOpen)));
 }
 
 async function loadReportDeadline(fillAdmin=false){
@@ -1298,6 +1299,36 @@ async function loadReportDeadline(fillAdmin=false){
     }
   }finally{
     if(stillCurrent()) $('#deadlineSave').disabled=deadlineSaving||Boolean(deadlineStatus?.error);
+  }
+}
+
+let overrideStatus=null, overrideRequest=0;
+async function updateDeadlineOverride(open=null){
+  const button=$('#deadlineOverride'), message=$('#deadlineOverrideMsg');
+  const period=reportPeriod(), enabled=state.role==='admin'&&state.tab==='form'&&Boolean(period.p_employee);
+  const request=++overrideRequest;
+  const scope=state.demoScope;
+  const current=()=>request===overrideRequest&&scope===state.demoScope&&state.tab==='form'&&
+    period.p_employee===reportPeriod().p_employee&&period.p_year===reportPeriod().p_year&&period.p_month===reportPeriod().p_month;
+  $('#deadlineOverrideControls').hidden=!enabled;
+  overrideStatus=null;
+  button.disabled=true;
+  message.textContent='';
+  if(!enabled) return;
+  try{
+    const result=await rpc('kpi_report_deadline_override',{...period,p_open:open});
+    if(!current()) return;
+    overrideStatus=result===true;
+    button.textContent=overrideStatus?'لغو مهلتِ بازشده':'بازکردن مهلت این کارشناس';
+    message.className='msg ok';
+    message.textContent=overrideStatus?'مهلت برای یک ارسال باز است.':open===false?'مهلتِ بازشده لغو شد.':'';
+    button.disabled=false;
+  }catch(e){
+    if(current()){
+      message.className='msg err';
+      message.textContent=e.message;
+      if(open!==null){overrideStatus=!open;button.disabled=false;}
+    }
   }
 }
 
@@ -1426,6 +1457,7 @@ async function runReport(action, extra, success){
     clearEntry();
     try{
       await loadAll();
+      if(action==='submit') {loadReportDeadline();updateDeadlineOverride();}
       if(state.role==='admin') render();
       reportMsg(success);
     }catch(e){ reportMsg(success+' برای دریافت وضعیت جدید، صفحه را تازه کنید.',true); }
@@ -1531,9 +1563,10 @@ function headReviewMessage(message,error=false){
   el.textContent=message;
 }
 async function loadHeadReports(message=''){
-  if(state.role!=='head'||state.tab!=='review') return;
+  if(!['head','admin'].includes(state.role)||state.tab!=='review') return;
+  const role=state.role;
   const request=++headRequest;
-  const current=()=>request===headRequest&&state.role==='head'&&state.tab==='review';
+  const current=()=>request===headRequest&&state.role===role&&state.tab==='review';
   const period={p_year:Number($('#reviewYear').value),p_month:Number($('#reviewMonth').value)};
   $('#reviewReports').replaceChildren();
   headReviewMessage('در حال دریافت گزارش‌ها…');
@@ -1545,7 +1578,8 @@ async function loadHeadReports(message=''){
       const block=document.createElement('details');
       block.className='card';
       const summary=document.createElement('summary');
-      summary.textContent=report.name+' ('+report.employee_no+') · '+faN(report.activities.length)+' ردیف';
+      summary.textContent=report.name+' ('+report.employee_no+')'+(role==='admin'?' · '+report.department:'')+
+        ' · '+faN(report.activities.length)+' ردیف';
       const rows=report.activities.map(a=>[SRC_FA[a.source]||a.source,a.activity,a.project,a.stakeholder,
         fmt(a.hours),fmt(a.count),a.letter_date,a.notes,a.quality_reason].map(v=>esc(v||'—')));
       const table=document.createElement('div');
@@ -1567,9 +1601,9 @@ async function loadHeadReports(message=''){
           loadHeadReports('گزارش تأیید و نهایی شد.');
           try{
             await loadAll();
-            if(state.role==='head'&&state.tab==='dash') render();
+            if(state.role===role&&state.tab==='dash') render();
           }catch{
-            if(state.role==='head'&&state.tab==='review')
+            if(state.role===role&&state.tab==='review')
               headReviewMessage('گزارش نهایی شد. برای تازه‌سازی داشبورد، صفحه را دوباره باز کنید.');
           }
         }catch(e){
@@ -1699,25 +1733,37 @@ function renderBulkResult(rows){
   }</tbody></table>`;
 }
 
+let scoreRequest=0;
 async function loadActivityScores(){
-  if(!['admin','management','head'].includes(state.role)) return;
+  const role=state.role,request=++scoreRequest;
+  const current=()=>state.role===role&&request===scoreRequest;
+  if(!['admin','management','head'].includes(role)) return;
+  $('#scoreDepartmentLabel').hidden=role!=='admin';
   $('#scoresTable').innerHTML=emptyBox('در حال دریافت امتیازها…');
   try{
-    state.activityScores=await rpc('kpi_activity_score_list');
-    if(!['admin','management','head'].includes(state.role)) return;
+    const select=$('#scoreDepartment');
+    if(role==='admin'&&!select.options.length){
+      const departments=await rpc('kpi_catalog',{p_kind:'departments'});
+      if(!current()) return;
+      fillSelect('#scoreDepartment',[{v:'',t:'انتخاب واحد'},...departments.filter(d=>d.active).map(d=>({v:d.id,t:d.name}))],'');
+    }
+    const department=role==='admin'?Number(select.value):0;
+    const scores=await rpc('kpi_activity_score_list',department?{p_department_id:department}:{});
+    if(!current()) return;
+    state.activityScores=scores;
     $('#scoreTitle').textContent=state.role==='head'?'تعیین Effort واحد':'تعیین Value فعالیت‌ها';
     $('#scoreScope').textContent=state.role==='head'
       ?`Effort فقط برای واحد «${state.deptScope?.departments?.join('، ')||'واحد شما'}» تغییر می‌کند؛ مقیاس ۱ تا ۱۰.`
       :state.role==='management'?'Value هر نوع فعالیت به‌صورت سراسری تنظیم می‌شود؛ مقیاس فعلی ۱ تا ۷ است. Effort را رییس هر واحد تعیین می‌کند.'
-      :'ادمین می‌تواند Value سراسری را تنظیم کند؛ Effort هر واحد را رییس همان واحد تعیین می‌کند.';
+      :'Value برای همهٔ واحدهاست. برای تنظیم Effort، ابتدا واحد را انتخاب کنید.';
     renderActivityScores();
-  }catch(e){$('#scoresTable').innerHTML=emptyBox('دریافت فهرست امتیازها ناموفق بود: '+e.message);}
+  }catch(e){if(current()) $('#scoresTable').innerHTML=emptyBox('دریافت فهرست امتیازها ناموفق بود: '+e.message);}
 }
 function renderActivityScores(){
   const term=$('#scoreSearch').value.trim().toLocaleLowerCase('fa');
   const rows=(state.activityScores||[]).filter(r=>!term||`${r.general_fa} ${r.specific_title||''}`.toLocaleLowerCase('fa').includes(term));
   if(!rows.length){$('#scoresTable').innerHTML=emptyBox('نوع فعالیتی با این جست‌وجو پیدا نشد.');return;}
-  const canEffort=state.role==='head',canValue=['management','admin'].includes(state.role);
+  const canEffort=state.role==='head'||(state.role==='admin'&&Boolean(Number($('#scoreDepartment').value))),canValue=['management','admin'].includes(state.role);
   $('#scoresTable').innerHTML=`<p class="hint">${faN(rows.length)} نوع فعالیت</p><table><thead><tr><th>نوع فعالیت</th>${canEffort?'<th>Effort · ۱ تا ۱۰</th>':''}<th>Value · ۱ تا ۷</th></tr></thead><tbody>${rows.map(r=>{
     const title=r.specific_title?`${r.general_fa} — ${r.specific_title}`:r.general_fa;
     const effortCell=canEffort?`<div class="score-edit"><input type="number" min="1" max="10" step="1" id="effortScore-${r.activity_id}" value="${Number(r.effort_score)}"><button type="button" class="ghost" data-score-action="effort" data-score-id="${r.activity_id}">ذخیره</button></div>`:`<span>${faN(r.effort_score??'—')}</span>`;
@@ -1733,10 +1779,12 @@ async function saveActivityScore(kind,id){
   const buttons=document.querySelectorAll(`[data-score-action="${kind}"][data-score-id="${id}"]`);buttons.forEach(b=>b.disabled=true);
   $('#scoreMsg').className='msg';$('#scoreMsg').textContent='در حال ذخیره…';
   try{
-    await rpc(kind==='effort'?'kpi_set_activity_effort':'kpi_set_activity_value',kind==='effort'?{p_activity_id:Number(id),p_effort_score:score}:{p_activity_id:Number(id),p_value_score:score});
+    const payload=kind==='effort'?{p_activity_id:Number(id),p_effort_score:score}:{p_activity_id:Number(id),p_value_score:score};
+    if(kind==='effort'&&role==='admin') payload.p_department_id=Number($('#scoreDepartment').value);
+    await rpc(kind==='effort'?'kpi_set_activity_effort':'kpi_set_activity_value',payload);
     await Promise.all([loadActivityScores(),loadAll()]);
     if(role!=='expert')render();
-    $('#scoreMsg').className='msg ok';$('#scoreMsg').textContent=kind==='effort'?'Effort این فعالیت برای واحد شما ذخیره شد.':'Value این فعالیت ذخیره شد.';
+    $('#scoreMsg').className='msg ok';$('#scoreMsg').textContent=kind==='effort'?'Effort این فعالیت برای واحد انتخاب‌شده ذخیره شد.':'Value این فعالیت ذخیره شد.';
   }catch(e){$('#scoreMsg').className='msg err';$('#scoreMsg').textContent=e.message;}
   finally{buttons.forEach(b=>b.disabled=false);}
 }
@@ -1875,6 +1923,7 @@ function selectTab(tab){
   updateScopeNote();
   $('#filters').style.display=tab==='dash'||tab==='table'?'flex':'none';
   if(tab==='form'){
+    updateDeadlineOverride();
     $('#monthlyBackup').hidden=state.role!=='admin';
     renderMyRows();
     loadReportDeadline(true);
@@ -1920,7 +1969,9 @@ function resetUi(){
   $('#passwordTitle').textContent='تغییر رمز عبور';
   $('#savePassword').textContent='ذخیره و ورود دوباره';
   if($('#passwordDialog').open) $('#passwordDialog').close();
-  ++headRequest;
+  ++headRequest;++overrideRequest;++scoreRequest;
+  overrideStatus=null;
+  $('#scoreDepartment').replaceChildren();
   $('#reviewYear').replaceChildren();
   $('#reviewReports').replaceChildren();
   $('#reviewMsg').textContent='';
@@ -2015,9 +2066,13 @@ document.addEventListener('DOMContentLoaded', ()=>{
   for(const sel of ['#ePerson','#eYear','#eMonth']) $(sel).onchange=()=>{
     clearEntry(); reportMsg(''); renderMyRows();
     if(sel!=='#ePerson') loadReportDeadline(true);
+    updateDeadlineOverride();
   };
   $('#downloadMonthlyBackup').onclick=()=>downloadMonthlyBackup('json');
   $('#downloadMonthlyBackupWord').onclick=()=>downloadMonthlyBackup('docx');
+  $('#deadlineOverride').onclick=()=>{
+    if(overrideStatus!==null) updateDeadlineOverride(!overrideStatus);
+  };
   $('#deadlineForm').onsubmit=e=>{e.preventDefault();saveReportDeadline();};
   $('#deadlineClear').onclick=()=>{if(confirm('مهلت ارسال نهایی این دوره برداشته شود؟')) saveReportDeadline(true);};
   setInterval(renderReportDeadline,1000);
@@ -2062,7 +2117,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('#bulkForm').onsubmit=createAccountsBulk;
   $('#staffBulkForm').onsubmit=createStaffAccounts;
   $('#scoreSearch').oninput=renderActivityScores;
-  $('#scoreRefresh').onclick=loadActivityScores;
+  $('#scoreRefresh').onclick=$('#scoreDepartment').onchange=loadActivityScores;
   $('#scoresTable').onclick=e=>{const b=e.target.closest('[data-score-action]');if(b)saveActivityScore(b.dataset.scoreAction,b.dataset.scoreId);};
   $('#bulkPreview').onclick=()=>{
     const rows=parseBulk($('#bulkList').value), bad=rows.filter(r=>r.error).length;

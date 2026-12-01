@@ -208,6 +208,7 @@
       <h3 id="scoreTitle">امتیازدهی فعالیت‌ها</h3>
       <p class="hint" id="scoreScope">امتیازها بر اساس نقش شما قابل ویرایش‌اند.</p>
     </div>
+      <label id="scoreDepartmentLabel" hidden>واحد برای تنظیم Effort<select id="scoreDepartment"></select></label>
       <label>جست‌وجوی فعالیت<input type="search" id="scoreSearch" placeholder="نام نوع فعالیت"></label>
       <button type="button" class="ghost" id="scoreRefresh">به‌روزرسانی</button>
     </div>
@@ -254,6 +255,11 @@
           <button class="ghost" id="deadlineClear" type="button" hidden>برداشتن مهلت</button>
         </div>
         <p id="deadlineFeedback" class="msg" role="status"></p>
+        <div id="deadlineOverrideControls" hidden>
+          <p class="hint">بازکردن مهلت فقط برای کارشناس و ماه انتخاب‌شده است و پس از یک ارسال موفق پایان می‌یابد.</p>
+          <button class="ghost" id="deadlineOverride" type="button" disabled>بازکردن مهلت این کارشناس</button>
+          <p id="deadlineOverrideMsg" class="msg" role="status"></p>
+        </div>
       </form>
     </section>
     <section class="report-deadline monthly-backup" id="monthlyBackup" aria-labelledby="backupTitle" hidden>
@@ -439,6 +445,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=approval26"></script>
+<script src="app.js?v=admin27"></script>
 </body>
 </html>
