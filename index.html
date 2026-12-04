@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="management.css?v=hint24">
 <link rel="stylesheet" href="industry.css?v=hint24">
 <link rel="stylesheet" href="dashboard-design.css?v=design35">
+<link rel="stylesheet" href="report-pickers.css">
 </head>
 <body>
 
@@ -249,16 +250,36 @@
       <label>ماه <select id="eMonth"></select></label>
       <label>سال <select id="eYear"><option>1405</option><option>1406</option></select></label>
       <label>کارشناس <select id="ePerson"></select></label>
-      <label>منبع ثبت
-        <select id="eSource"><option value="">انتخاب منبع ثبت</option></select>
-      </label>
-      <label>فعالیت <select id="eActivity"></select></label>
-      <label>ذینفع <select id="eStake"></select></label>
-      <label>جست‌وجوی پروژه
-        <input type="search" id="eProjectSearch" placeholder="نام پروژه را بنویسید" autocomplete="off" aria-controls="eProject">
-        <small class="hint" id="eProjectSearchStatus" role="status"></small>
-      </label>
-      <label>پروژه (الزامی) <select id="eProject" required></select></label>
+      <div class="report-pickers">
+        <div class="report-picker">
+          <label for="eProjectPicker">پروژه
+            <input type="text" id="eProjectPicker" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="eProjectOptions" aria-required="true" autocomplete="off" placeholder="جست‌وجو و انتخاب" disabled>
+          </label>
+          <select id="eProject" aria-hidden="true" tabindex="-1" hidden></select>
+          <div id="eProjectOptions" class="report-picker-options" role="listbox" aria-label="پروژه" hidden></div>
+        </div>
+        <div class="report-picker">
+          <label for="eStakePicker">ذی‌نفع
+            <input type="text" id="eStakePicker" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="eStakeOptions" aria-required="true" autocomplete="off" placeholder="جست‌وجو و انتخاب" disabled>
+          </label>
+          <select id="eStake" aria-hidden="true" tabindex="-1" hidden></select>
+          <div id="eStakeOptions" class="report-picker-options" role="listbox" aria-label="ذی‌نفع" hidden></div>
+        </div>
+        <div class="report-picker">
+          <label for="eSourcePicker">منبع ثبت
+            <input type="text" id="eSourcePicker" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="eSourceOptions" aria-required="true" autocomplete="off" placeholder="جست‌وجو و انتخاب" disabled>
+          </label>
+          <select id="eSource" aria-hidden="true" tabindex="-1" hidden></select>
+          <div id="eSourceOptions" class="report-picker-options" role="listbox" aria-label="منبع ثبت" hidden></div>
+        </div>
+        <div class="report-picker">
+          <label for="eActivityPicker">نوع فعالیت
+            <input type="text" id="eActivityPicker" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="eActivityOptions" aria-required="true" autocomplete="off" placeholder="جست‌وجو و انتخاب" disabled>
+          </label>
+          <select id="eActivity" aria-hidden="true" tabindex="-1" hidden></select>
+          <div id="eActivityOptions" class="report-picker-options" role="listbox" aria-label="نوع فعالیت" hidden></div>
+        </div>
+      </div>
       <label>نفرساعت <input type="number" id="eHours" min="0" step="0.25" placeholder="مثلاً 8"></label>
       <label>تعداد مدرک/موضوع <input type="number" id="eDocs" min="0" step="1" placeholder="مثلاً 2"></label>
       <label class="hl" id="eHint" hidden>💡 امتیاز Effort/Value خودکار از ماتریس فعالیت انتخاب می‌شود.</label>
@@ -553,6 +574,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=project36"></script>
+<script src="app.js?v=ordered37"></script>
 </body>
 </html>

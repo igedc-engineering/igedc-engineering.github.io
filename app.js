@@ -165,10 +165,11 @@ async function loadAll(){
     fillSelect('#eMonth',FA_MONTHS.map((t,i)=>({v:i+1,t})),month);
     fillSelect('#ePerson',[...(role==='admin'?[{v:'',t:'انتخاب کارشناس'}]:[]),...personnel.filter(p=>p.active).map(p=>({v:p.id,t:`${p.name_en} (${p.employee_no}) — ${p.department.name_fa}`}))],person);
     $('#ePerson').disabled=role!=='admin';
-    fillSelect('#eStake',[{v:'',t:'—'},...stakeholders.filter(s=>s.active!==false).map(s=>({v:s.id,t:s.name_fa}))],initial?'':$('#eStake').value);
+    const selectedStake=initial?'':$('#eStake').value;
+    fillSelect('#eStake',[{v:'',t:'انتخاب ذی‌نفع'},...stakeholders.filter(s=>s.active!==false||String(s.id)===selectedStake).map(s=>({v:s.id,t:s.name_fa})),{v:'none',t:'بدون ذی‌نفع'}],selectedStake);
     fillReportProjects(initial?'':$('#eProject').value);
     if(initial) fillReportSources();
-    refreshActivities();
+    refreshActivities(initial?'':$('#eActivity').value);
   }
   state.ready=true;
   const n=logs.reduce((sum,l)=>sum+(l.event_count??1),0);
@@ -197,21 +198,103 @@ function matchingPersonOptions(people,query){
 }
 
 function fillReportProjects(selected=$('#eProject').value){
-  const query=$('#eProjectSearch').value;
-  const projects=state.projects.filter(project=>project.active!==false);
-  const other=projects.find(project=>personSearchKey(project.name_fa)==='سایر موارد');
-  const named=projects.filter(project=>project!==other);
-  const matches=matchingPersonOptions(named.map(project=>({
-    project,key:personSearchKey(project.name_fa)
-  })),query).map(option=>option.project);
-  const hasMatches=matches.length>0;
-  const current=state.projects.find(project=>String(project.id)===String(selected));
-  if(current&&current!==other&&!matches.includes(current))matches.unshift(current);
-  const label=projects.length?'انتخاب پروژه':'فهرست پروژه‌ها در دسترس نیست';
-  fillSelect('#eProject',[{v:'',t:label},...matches.map(p=>({v:p.id,t:p.name_fa})),
-    ...(other?[{v:other.id,t:other.name_fa}]:[])],current?selected:'');
-  $('#eProjectSearchStatus').textContent=personSearchKey(query)&&!hasMatches
-    ?'پروژه‌ای با این نام پیدا نشد.':'';
+  const projects=state.projects.filter(p=>p.active!==false||String(p.id)===String(selected));
+  const other=projects.find(p=>personSearchKey(p.name_fa)==='سایر موارد');
+  const options=projects.filter(p=>p!==other).map(p=>({v:p.id,t:p.name_fa}));
+  if(other) options.push({v:other.id,t:other.name_fa});
+  fillSelect('#eProject',[{v:'',t:'انتخاب پروژه'},...options],selected);
+}
+
+const reportPickerFields=['eProject','eStake','eSource','eActivity'];
+const reportPickers=new Map();
+
+function setupReportPickers(){
+  reportPickerFields.forEach(id=>{
+    const select=$('#'+id),input=$('#'+id+'Picker'),list=$('#'+id+'Options');
+    let matches=[],highlight=-1;
+    const displayValue=()=>select.value?select.selectedOptions[0]?.textContent||'':'';
+    const close=()=>{
+      list.hidden=true;
+      input.value=displayValue();
+      input.setAttribute('aria-expanded','false');
+      input.removeAttribute('aria-activedescendant');
+      highlight=-1;
+    };
+    const highlightOption=(index)=>{
+      highlight=index;
+      const children=[...list.querySelectorAll('[data-picker-index]')];
+      children.forEach((node,i)=>node.classList.toggle('highlight',i===index));
+      const node=children[index];
+      if(node){
+        input.setAttribute('aria-activedescendant',node.id);
+        node.scrollIntoView({block:'nearest'});
+      }else input.removeAttribute('aria-activedescendant');
+    };
+    const show=(query='')=>{
+      if(input.disabled)return;
+      const options=[...select.options].filter(o=>o.value&&!o.disabled&&!o.hidden).map(o=>({
+        value:o.value,label:o.textContent,key:personSearchKey(o.textContent)
+      }));
+      matches=matchingPersonOptions(options,query);
+      if(id==='eProject'){
+        const other=options.find(o=>o.key==='سایر موارد');
+        if(other&&!matches.includes(other))matches.push(other);
+      }
+      list.innerHTML=matches.length?matches.map(({value,label},index)=>
+        `<div id="${id}Option${index}" role="option" aria-selected="${value===select.value}" data-picker-index="${index}">${esc(label)}</div>`
+      ).join(''):'<div role="option" aria-disabled="true">گزینه‌ای پیدا نشد.</div>';
+      list.hidden=false;
+      list.scrollTop=0;
+      input.setAttribute('aria-expanded','true');
+      highlightOption(-1);
+    };
+    const choose=(option)=>{
+      if(!option)return;
+      select.value=option.value;
+      close();
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    input.addEventListener('focus',()=>{input.select();show();});
+    input.addEventListener('click',()=>{if(list.hidden)show();});
+    input.addEventListener('input',()=>show(input.value));
+    input.addEventListener('blur',close);
+    input.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&!list.hidden){e.preventDefault();close();return;}
+      if(e.key==='Enter'&&!list.hidden){
+        e.preventDefault();
+        choose(matches[highlight===-1&&matches.length===1?0:highlight]);
+        return;
+      }
+      if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
+      e.preventDefault();
+      if(list.hidden)show();
+      if(matches.length)highlightOption(highlight<0
+        ?(e.key==='ArrowDown'?0:matches.length-1)
+        :(highlight+(e.key==='ArrowDown'?1:-1)+matches.length)%matches.length);
+    });
+    list.addEventListener('mousedown',e=>e.preventDefault());
+    list.addEventListener('click',e=>{
+      const choice=e.target.closest('[data-picker-index]');
+      if(choice)choose(matches[Number(choice.dataset.pickerIndex)]);
+    });
+    let lastValue,lastOption,lastEnabled;
+    reportPickers.set(id,{sync(enabled){
+      input.disabled=!enabled;
+      if(lastValue!==select.value||lastOption!==select.options[0]||lastEnabled!==enabled)close();
+      lastValue=select.value;
+      lastOption=select.options[0];
+      lastEnabled=enabled;
+    }});
+  });
+}
+
+function syncReportPickers(editable){
+  let enabled=editable;
+  for(const id of reportPickerFields){
+    const picker=reportPickers.get(id);
+    if(picker)picker.sync(enabled);
+    enabled=enabled&&Boolean($('#'+id).value);
+  }
 }
 
 function closePersonFilter(){
@@ -1158,7 +1241,7 @@ const REPORT_SOURCES=[
   {"v":"other","t":"سایر"}
 ];
 const HIDDEN_EXPERT_SOURCES=new Set(['pargar','pmis']);
-function fillReportSources(selected=state.role==='admin'?'pargar':''){
+function fillReportSources(selected=''){
   const isExpert=state.role!=='admin';
   const options=REPORT_SOURCES.filter(option=>!isExpert||!HIDDEN_EXPERT_SOURCES.has(option.v));
   fillSelect('#eSource',[{v:'',t:'انتخاب منبع ثبت'},...options],selected);
@@ -1192,11 +1275,11 @@ function expertTechnicalInquiryLabel(activity){
   }
   return null;
 }
-function refreshActivities(){
+function refreshActivities(selected=''){
   const src=$('#eSource').value;
   const list=src?sourceActivities(src):[];
-  fillSelect('#eActivity', list.map(a=>({v:String(a.id),
-    t:expertTechnicalInquiryLabel(a) || (a.specific_title? `${a.general_fa} — ${a.specific_title}` : a.general_fa)})), list.length?String(list[0].id):'');
+  fillSelect('#eActivity', [{v:'',t:'انتخاب نوع فعالیت'},...list.map(a=>({v:String(a.id),
+    t:expertTechnicalInquiryLabel(a) || (a.specific_title? `${a.general_fa} — ${a.specific_title}` : a.general_fa)}))],list.some(a=>String(a.id)===selected)?selected:'');
   updateHint();
 }
 function currentActivity(){ return state.activities.find(a=>String(a.id)===$('#eActivity').value); }
@@ -1242,7 +1325,7 @@ function j2g_exact(Jy,Jm,Jd){
 }
 
 let editing=null, reportBusy=false;
-const formFields=['#eSource','#eActivity','#eStake','#eProjectSearch','#eProject','#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes','#eNoLetterNumber'];
+const formFields=['#eSource','#eActivity','#eStake','#eProject','#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes','#eNoLetterNumber'];
 function reportPeriod(){ return {p_employee:Number($('#ePerson').value)||null,p_year:Number($('#eYear').value),p_month:Number($('#eMonth').value)}; }
 const deadlineDateFormat=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tehran'});
 let deadlineStatus=null,deadlineRequest=0,deadlineSaving=false,reportSubmitReady=false;
@@ -1482,7 +1565,7 @@ function letterNumberLabel(entry){
 }
 function clearEntry(){
   editing=null;
-  for(const s of ['#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes','#eStake','#eProjectSearch','#eLetterNumber']) $(s).value='';
+  for(const s of ['#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes','#eStake','#eLetterNumber']) $(s).value='';
   fillReportProjects('');
   $('#eNoLetterNumber').checked=false;
   syncLetterNumberField();
@@ -1512,19 +1595,23 @@ async function submitLog(){
   try{
     const source=$('#eSource').value;
     const aid=Number($('#eActivity').value), hours=Number($('#eHours').value||0), docs=Number($('#eDocs').value||0);
-    if(!source||(state.role!=='admin'&&editing===null&&HIDDEN_EXPERT_SOURCES.has(source))) throw new Error('منبع ثبت را انتخاب کنید.');
-    if(!reportPeriod().p_employee || !aid) throw new Error('کارشناس و فعالیت را انتخاب کنید.');
+    if(!reportPeriod().p_employee) throw new Error('کارشناس را انتخاب کنید.');
+    const projectId=Number($('#eProject').value);
+    const stakeholder=$('#eStake').value;
+    const missing=!Number.isInteger(projectId)||projectId<=0?['eProject','پروژه']:
+      !stakeholder?['eStake','ذی‌نفع']:
+      !source||(state.role!=='admin'&&editing===null&&HIDDEN_EXPERT_SOURCES.has(source))?['eSource','منبع ثبت']:
+      !aid?['eActivity','نوع فعالیت']:null;
+    if(missing){
+      $('#'+missing[0]+'Picker').focus();
+      throw new Error(missing[1]+' را انتخاب کنید.');
+    }
     if(!Number.isFinite(hours)||hours<0||!Number.isInteger(docs)||docs<0||(hours===0&&docs===0)) throw new Error('نفرساعت یا تعداد معتبر وارد کنید.');
     const noLetterNumber=$('#eNoLetterNumber').checked;
     const letterNumber=noLetterNumber?null:$('#eLetterNumber').value.trim();
     if(!noLetterNumber&&!letterNumber){
       $('#eLetterNumber').focus();
       throw new Error('شماره نامه را وارد کنید یا گزینهٔ «فاقد شماره نامه» را تیک بزنید.');
-    }
-    const projectId=Number($('#eProject').value);
-    if(!Number.isInteger(projectId)||projectId<=0){
-      $('#eProject').focus();
-      throw new Error('پروژه را انتخاب کنید. برای فعالیت بدون پروژه می‌توانید «سایر موارد» را انتخاب کنید.');
     }
     const d=+$('#eDay').value, mo=+$('#eMon').value, yy=+$('#eYearD').value;
     if((d||mo||yy)&&(![d,mo,yy].every(Number.isInteger)||d<1||d>31||mo<1||mo>12||yy<1300||yy>1500)) throw new Error('تاریخ نامه را کامل و معتبر وارد کنید.');
@@ -1535,7 +1622,7 @@ async function submitLog(){
       if(yd!==yy||md!==mo||dd!==d) throw new Error('تاریخ نامه معتبر نیست.');
     }
     await reviewAndSave({activity_id:aid,source,
-      stakeholder_id:Number($('#eStake').value)||null,project_id:projectId,
+      stakeholder_id:Number(stakeholder)||null,project_id:projectId,
       hours,doc_count:docs,letter_number:letterNumber,no_letter_number:noLetterNumber,letter_date:date,notes:$('#eNotes').value||null});
   }catch(e){ reportMsg(e.message,true); }
 }
@@ -1547,8 +1634,8 @@ function persianParts(iso){
 function editEntry(l){
   clearEntry(); editing=l.id;
   fillReportSources(l.source); refreshActivities();
-  for(const [sel,list,id] of [['#eActivity',state.activities,l.activity_id],['#eStake',state.stakeholders,l.stakeholder_id],['#eProject',state.projects,l.project_id]]){
-    if(id!=null && ![...$(sel).options].some(o=>Number(o.value)===id)){
+  for(const [sel,list,id] of [['#eActivity',state.activities,l.activity_id],['#eStake',state.stakeholders,l.stakeholder_id??'none'],['#eProject',state.projects,l.project_id]]){
+    if(id!=null && ![...$(sel).options].some(o=>String(o.value)===String(id))){
       const item=list.find(i=>i.id===id);
       const label=sel==='#eActivity'?expertTechnicalInquiryLabel(item):null;
       $(sel).add(new Option(label||item?.name_fa||item?.specific_title||item?.general_fa||'گزینهٔ قبلی',id));
@@ -1596,6 +1683,7 @@ function renderMyRows(){
   $('#eYear').disabled=$('#eMonth').disabled=reportBusy;
   $('#ePerson').disabled=state.role!=='admin'||reportBusy;
   $('#eSubmit').disabled=!editable;
+  syncReportPickers(editable);
   $('#eSubmit').textContent=editing?'ذخیرهٔ ویرایش':'ذخیرهٔ فعالیت';
   $('#eCancelEdit').hidden=!editing||locked;
   $('#eCancelEdit').disabled=reportBusy;
@@ -2612,9 +2700,12 @@ document.addEventListener('DOMContentLoaded', ()=>{
   };
   setupPersonFilter();
   $('#fReset').onclick=()=>{ state.dept=''; state.person=''; syncFilters(); render(); };
-  $('#eSource').onchange=refreshActivities;
-  $('#eProjectSearch').oninput=()=>fillReportProjects();
-  $('#eActivity').onchange=updateHint;
+  setupReportPickers();
+  const syncPickers=()=>syncReportPickers(!$('#eSubmit').disabled);
+  $('#eProject').onchange=syncPickers;
+  $('#eStake').onchange=syncPickers;
+  $('#eSource').onchange=()=>{refreshActivities();syncPickers();};
+  $('#eActivity').onchange=()=>{updateHint();syncPickers();};
   $('#eDocs').onchange=applySuggestedHours;
   for(const sel of ['#ePerson','#eYear','#eMonth']) $(sel).onchange=()=>{
     clearEntry(); reportMsg(''); renderMyRows();

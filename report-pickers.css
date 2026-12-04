@@ -1,0 +1,48 @@
+.report-pickers {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 14px;
+}
+.report-picker {
+  position: relative;
+  min-width: 0;
+}
+.report-picker input:disabled {
+  opacity: .7;
+  cursor: not-allowed;
+}
+.report-picker-options {
+  position: absolute;
+  z-index: 25;
+  inset: calc(100% + 4px) 0 auto;
+  max-height: min(250px, 42vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  color: var(--ink, #17293b);
+  background: var(--card, #fff);
+  border: 1px solid var(--line, #a9bbcc);
+  border-radius: 9px;
+  box-shadow: 0 8px 24px #132b4224;
+}
+.report-picker-options [role="option"] {
+  padding: 8px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.report-picker-options [aria-disabled="true"] {
+  cursor: default;
+}
+.report-picker-options [aria-selected="true"],
+.report-picker-options [role="option"]:not([aria-disabled="true"]):hover,
+.report-picker-options .highlight {
+  background: #e0f1f4;
+  color: #123b4e;
+}
+.report-picker-options .highlight {
+  outline: 1px solid #337d90;
+}
+@media (max-width: 560px) {
+  .report-pickers { grid-template-columns: 1fr; gap: 12px; }
+}
