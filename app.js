@@ -1368,10 +1368,27 @@ function reportDeadlineState(){
   return {matching,remaining,expired,locked:state.role!=='admin'&&expired&&!matching.overrideOpen};
 }
 
+const reportTehranHour = new Intl.DateTimeFormat('en', {timeZone:'Asia/Tehran',hour:'numeric',hourCycle:'h23'});
+function renderReportGreeting(remaining){
+  const line=$('#reportGreeting');
+  const hour=Number(reportTehranHour.format(new Date()));
+  const greeting=hour<5||hour>=20?'شب بخیر':hour<12?'صبح بخیر':hour<17?'روز بخیر':'عصر بخیر';
+  let message=greeting;
+  if(Number.isFinite(remaining)&&remaining>0&&remaining<=86400000){
+    const minutes=Math.ceil(remaining/60000);
+    const hours=Math.floor(minutes/60), rest=minutes%60;
+    const duration=[hours?faN(hours)+' ساعت':'',rest?faN(rest)+' دقیقه':''].filter(Boolean).join(' و ');
+    message+=' · '+duration+' تا پایان مهلت';
+  }
+  if(line.textContent!==message) line.textContent=message;
+  line.hidden=false;
+}
+
 function renderReportDeadline(){
   if(state.tab!=='form'||!state.tabs.includes('form')) return;
   const {matching,remaining,expired,locked}=reportDeadlineState();
   if(lastReportEditLock!==locked){renderMyRows();return;}
+  renderReportGreeting(remaining);
   const summary=$('#deadlineSummary'), timer=$('#deadlineCountdown');
   const message=matching?.error?'دریافت مهلت ممکن نشد. دوباره تلاش می‌شود.':
     !matching?'در حال دریافت مهلت…':
@@ -1582,8 +1599,13 @@ async function runReport(action, extra, success){
   if(reportBusy) return;
   reportBusy=true; renderMyRows(); reportMsg('');
   try{
-    const result=await rpc('kpi_report_action',{p_action:action,...reportPeriod(),...extra});
-    if(action==='submit') success=result?.status==='submitted'?'گزارش ثبت نهایی شد.':'گزارش برای بررسی رئیس واحد ارسال شد.';
+    const period={...reportPeriod(),...extra};
+    const result=await rpc('kpi_report_action',{p_action:action,...period});
+    if(action==='submit'){
+      const month=FA_MONTHS[period.p_month-1];
+      success=result?.status==='submitted'?`خسته نباشید، گزارش ${month} ثبت نهایی شد.`:
+        `خسته نباشید، گزارش ${month} برای بررسی رئیس واحد ارسال شد.`;
+    }
     if(action==='save'||action==='delete'){
       if(result?.status==='pending_review') success='تغییر ثبت شد. نسخه جدید در صف بررسی رئیس واحد است.';
       else if(result?.previous_status==='submitted') success='تغییر ثبت شد و گزارش به پیش‌نویس برگشت.';

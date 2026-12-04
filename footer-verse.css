@@ -22,3 +22,39 @@
   color: inherit;
   text-underline-offset: .2em;
 }
+
+.footer-verse blockquote[hidden] {
+  display: none;
+}
+.footer-verse figcaption {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+}
+.footer-verse [data-show-verse] {
+  padding: .15rem .4rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: .35rem;
+  font: inherit;
+  cursor: pointer;
+}
+.footer-verse [data-engineering-fact] {
+  font-size: .9rem;
+  line-height: 1.8;
+}
+.footer-experience {
+  max-inline-size: 42rem;
+  margin: 0 auto .75rem;
+}
+.footer-experience summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.footer-experience p {
+  margin: .35rem 0 0;
+  line-height: 1.8;
+}
