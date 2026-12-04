@@ -1328,7 +1328,7 @@ let editing=null, reportBusy=false;
 const formFields=['#eSource','#eActivity','#eStake','#eProject','#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes','#eNoLetterNumber'];
 function reportPeriod(){ return {p_employee:Number($('#ePerson').value)||null,p_year:Number($('#eYear').value),p_month:Number($('#eMonth').value)}; }
 const deadlineDateFormat=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tehran'});
-let deadlineStatus=null,deadlineRequest=0,deadlineSaving=false,reportSubmitReady=false;
+let deadlineStatus=null,deadlineRequest=0,deadlineSaving=false,reportSubmitReady=false,lastReportEditLock=false;
 function deadlinePeriod(){
   const {p_year,p_month}=reportPeriod();
   return {p_year,p_month};
@@ -1361,15 +1361,21 @@ function applyReportDeadline(data,key,fillAdmin){
   renderReportDeadline();
 }
 
-function renderReportDeadline(){
-  if(state.tab!=='form'||!state.tabs.includes('form')) return;
+function reportDeadlineState(){
   const matching=deadlineStatus?.key===deadlinePeriodKey()?deadlineStatus:null;
   const remaining=matching?.cutoff==null?null:matching.cutoff-matching.server-(performance.now()-matching.received);
   const expired=remaining!==null&&remaining<=0;
+  return {matching,remaining,expired,locked:state.role!=='admin'&&expired&&!matching.overrideOpen};
+}
+
+function renderReportDeadline(){
+  if(state.tab!=='form'||!state.tabs.includes('form')) return;
+  const {matching,remaining,expired,locked}=reportDeadlineState();
+  if(lastReportEditLock!==locked){renderMyRows();return;}
   const summary=$('#deadlineSummary'), timer=$('#deadlineCountdown');
   const message=matching?.error?'دریافت مهلت ممکن نشد. دوباره تلاش می‌شود.':
     !matching?'در حال دریافت مهلت…':
-    matching.overrideOpen&&expired?'ارسال این گزارش برای یک بار مجاز است.':
+    matching.overrideOpen&&expired?'ویرایش و ارسال این گزارش با مجوز بازگشایی مجاز است.':
     remaining===null?'برای این دوره مهلتی تعیین نشده است.':
     `${expired?'مهلت به پایان رسیده است':'پایان مهلت'} · ${deadlineDateFormat.format(matching.cutoff)} به وقت تهران`;
   if(summary.textContent!==message) summary.textContent=message;
@@ -1380,7 +1386,7 @@ function renderReportDeadline(){
     const values=[Math.floor(seconds/86400),Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60];
     timer.textContent=values.map((value,i)=>`${faN(value)} ${['روز','ساعت','دقیقه','ثانیه'][i]}`).join(' و ');
   }
-  $('#eSubmitMonth').disabled=!reportSubmitReady||(state.role!=='admin'&&(!matching||matching.error||(expired&&!matching.overrideOpen)));
+  $('#eSubmitMonth').disabled=!reportSubmitReady||(state.role!=='admin'&&(!matching||matching.error||locked));
 }
 
 async function loadReportDeadline(fillAdmin=false){
@@ -1577,18 +1583,23 @@ async function runReport(action, extra, success){
   reportBusy=true; renderMyRows(); reportMsg('');
   try{
     const result=await rpc('kpi_report_action',{p_action:action,...reportPeriod(),...extra});
-    if(action==='submit') success=result?.status==='submitted'?'گزارش ثبت نهایی و قفل شد.':'گزارش برای بررسی رئیس واحد ارسال شد.';
+    if(action==='submit') success=result?.status==='submitted'?'گزارش ثبت نهایی شد.':'گزارش برای بررسی رئیس واحد ارسال شد.';
+    if(action==='save'||action==='delete'){
+      if(result?.status==='pending_review') success='تغییر ثبت شد. نسخه جدید در صف بررسی رئیس واحد است.';
+      else if(result?.previous_status==='submitted') success='تغییر ثبت شد و گزارش به پیش‌نویس برگشت.';
+      else if(result?.previous_status==='pending_review') success='آخرین فعالیت حذف شد و گزارش به پیش‌نویس برگشت.';
+    }
     clearEntry();
     try{
       await loadAll();
-      if(action==='submit') {loadReportDeadline();updateDeadlineOverride();}
+      if(action==='submit'||action==='save'||action==='delete'||action==='reopen') {loadReportDeadline();updateDeadlineOverride();}
       loadRowReviewFeedback();
       if(state.role==='admin') render();
       reportMsg(success);
     }catch(e){ reportMsg(success+' برای دریافت وضعیت جدید، صفحه را تازه کنید.',true); }
   }catch(e){
     reportMsg(e.message,true);
-    if(action==='submit'&&state.role!=='admin') loadReportDeadline();
+    if(state.role!=='admin') loadReportDeadline();
   }
   finally{ reportBusy=false; renderMyRows(); }
 }
@@ -1675,10 +1686,13 @@ function renderMyRows(){
   rejection.hidden=!submission?.rejection_reason;
   rejection.textContent=submission?.rejection_reason||'';
   const pending=status==='pending_review';
-  const locked=status==='submitted'||pending;
+  const finalized=status==='submitted';
+  const locked=reportDeadlineState().locked;
+  lastReportEditLock=locked;
   const editable=Boolean(eid)&&!locked&&!reportBusy;
   const rows=state.logs.filter(l=>l.employee?.id===eid&&l.period_year===y&&l.period_month===m);
-  $('#reportState').textContent=!eid?'ابتدا کارشناس را انتخاب کنید.':pending?'در انتظار بررسی. ویرایش قفل است.':locked?'گزارش ثبت نهایی شده و قفل است.':status==='draft'?'پیش‌نویس. هنوز برای بررسی ارسال نشده است.':'هنوز گزارشی برای این ماه ارسال نشده است.';
+  const reportLabel=pending?'در انتظار بررسی رئیس واحد.':finalized?'گزارش ثبت نهایی شده است.':status==='draft'?'پیش‌نویس. هنوز ارسال نشده است.':'هنوز گزارشی برای این ماه ارسال نشده است.';
+  $('#reportState').textContent=!eid?'ابتدا کارشناس را انتخاب کنید.':reportLabel+(locked?' مهلت ثبت و ویرایش به پایان رسیده است.':finalized?' با ویرایش، گزارش به پیش‌نویس برمی‌گردد.':'');
   for(const s of formFields) $(s).disabled=!editable;
   syncLetterNumberField();
   $('#eYear').disabled=$('#eMonth').disabled=reportBusy;
@@ -1689,9 +1703,9 @@ function renderMyRows(){
   $('#eSubmit').textContent=editing?'ذخیرهٔ ویرایش':'ذخیرهٔ فعالیت';
   $('#eCancelEdit').hidden=!editing||locked;
   $('#eCancelEdit').disabled=reportBusy;
-  reportSubmitReady=editable&&rows.length>0&&editing===null;
+  reportSubmitReady=editable&&!pending&&!finalized&&rows.length>0&&editing===null;
   renderReportDeadline();
-  $('#eReopen').hidden=state.role!=='admin'||!locked;
+  $('#eReopen').hidden=state.role!=='admin'||(!pending&&!finalized);
   $('#eReopen').disabled=reportBusy;
   if(!rows.length){ $('#myRows').innerHTML=emptyBox(eid?'فعالیتی برای این دوره ثبت نشده است.':'کارشناس را انتخاب کنید.'); return; }
   let h='<table><tr><th>منبع</th><th>فعالیت</th><th>ذینفع</th><th>نفرساعت</th><th>تعداد</th><th>شماره نامه</th><th>تاریخ نامه (میلادی)</th><th>نتیجهٔ بررسی</th><th>عملیات</th></tr>';
@@ -1701,7 +1715,7 @@ function renderMyRows(){
     const result=decision?.decision==='approved'?'تأیید شد':decision?.decision==='rejected'?
       `<span class="msg err">${decision.revised?'اصلاح شد':'نیازمند اصلاح'} · ${esc(decision.reason)}</span>`:'—';
     h+=`<tr><td>${esc(SRC_FA[l.source]||l.source)}</td><td>${esc(l.activity?.specific_title||l.activity?.general_fa||'—')}</td><td>${esc(l.stakeholder?.name_fa||'—')}</td><td>${fmt(l.hours)}</td><td>${fmt(l.doc_count)}</td><td dir="auto">${esc(letterNumberLabel(l))}</td><td class="ltr">${esc(l.letter_date||'—')}</td>`+
-      `<td>${result}</td><td>${editable&&decision?.decision!=='approved'?`<button class="ghost" data-edit="${i}">ویرایش</button><button class="del" data-delete="${i}">حذف</button>`:''}</td></tr>`;
+      `<td>${result}</td><td>${editable?`<button class="ghost" data-edit="${i}">ویرایش</button><button class="del" data-delete="${i}">حذف</button>`:''}</td></tr>`;
   });
   const t=tally(rows);
   h+=`</table><div class="row-total">جمع این ماه: <b>${faN(t.hours)}</b> نفرساعت · <b>${actLabel(t.count)}</b> · ${faN(rows.length)} ردیف ثبت‌شده</div>`;
@@ -2752,8 +2766,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('#eNoLetterNumber').onchange=syncLetterNumberField;
   $('#eCancelEdit').onclick=()=>{ clearEntry(); renderMyRows(); };
   $('#eSubmitMonth').onclick=()=>{
-    const question=state.role==='head'?'گزارش شما ثبت نهایی و قفل شود؟':
-      state.role==='admin'?'عملیات ثبت گزارش برای کارشناس انتخاب‌شده انجام شود؟':'گزارش برای بررسی رئیس واحد ارسال و قفل شود؟';
+    const question=state.role==='head'?'گزارش شما ثبت نهایی شود؟':
+      state.role==='admin'?'عملیات ثبت گزارش برای کارشناس انتخاب‌شده انجام شود؟':'گزارش برای بررسی رئیس واحد ارسال شود؟';
     if(confirm(question)) runReport('submit',{});
   };
   $('#eReopen').onclick=()=>{
