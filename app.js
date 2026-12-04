@@ -103,11 +103,12 @@ async function api(path, opts={}){
 /* ================= بارگذاری بر اساس نقش ================= */
 const ROLE_LABEL={
   admin:'ادمین',expert:'کارشناس',head:'رئیس واحد',engineering_viewer:'معاون مدیر در امور مهندسی',
-  management:'مدیر امور مهندسی',executive_viewer:'مدیرعامل'
+  management:'مدیر امور مهندسی',executive_viewer:'مدیرعامل',secretary:'منشی'
 };
 const ADMIN_TABS=['dash','review','scores','form','table','accounts','access','hours','catalog'];
 function tabsForAccess(access){
   if(access.role==='admin') return ADMIN_TABS;
+  if(access.role==='secretary') return ['catalog'];
   const permissions=access.permissions||[];
   const tabs=[];
   if(access.employee_id&&permissions.includes('own_entry')) tabs.push('form');
@@ -2077,7 +2078,7 @@ function renderAccounts(rows){
     : 'هنوز ورودی ثبت نشده است.';
   for(const {account,index,signedInAt} of bySignIn){
     const initial=Boolean(account.leadership_title&&!account.password_issued&&['engineering_viewer','management','executive_viewer'].includes(account.role));
-    const status=initial?'رمز صادر نشده':account.active===false?'کارشناس بایگانی‌شده':
+    const status=initial||(!account.password_issued&&account.must_change_password)?'رمز صادر نشده':account.active===false?'کارشناس بایگانی‌شده':
       account.must_change_password?'در انتظار تغییر رمز':account.role==='none'?'بدون دسترسی':'فعال';
     const action=accountPasswordButton(account,index,initial);
     const username=`<span dir="ltr">${esc(account.username||'—')}</span>`;
@@ -2275,6 +2276,7 @@ function setCatalogFields(){
   const kind=$('#catKind').value, isPerson=kind==='personnel',isProject=kind==='projects';
   for(const s of ['#catEmployeeField','#catDeptField']) $(s).hidden=!isPerson;
   for(const s of ['#catContractField','#catStakeField']) $(s).hidden=!isProject;
+  $('#catStaffRoleField').hidden=!isPerson||state.role!=='secretary';
   $('#catEmployee').required=$('#catDept').required=isPerson;
   const head=state.role==='head';
   [...$('#catKind').options].forEach(o=>{ o.hidden=head&&o.value!=='personnel'; });
@@ -2286,9 +2288,29 @@ function setCatalogFields(){
 }
 function renderCatalog(){
   const find=$('#catSearch').value.trim().toLocaleLowerCase('fa'), status=$('#catStatus').value;
+  const manageStaffRole=state.role==='secretary'&&$('#catKind').value==='personnel';
   const rows=catalogRows.filter(x=>(status==='all'||(status==='active')===x.active)&&(!find||[x.name,x.employee_no,x.department,x.contract_no,x.stakeholder].some(a=>String(a||'').toLocaleLowerCase('fa').includes(find))));
   if(!rows.length){$('#catTable').innerHTML=emptyBox('موردی برای این فیلتر پیدا نشد.');return;}
-  $('#catTable').innerHTML=`<p class="hint">${faN(rows.length)} مورد</p><table><thead><tr><th>نام</th><th>مشخصات</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>${rows.map((x,i)=>`<tr><td dir="auto">${esc(x.name)}</td><td>${[x.employee_no,x.department,x.contract_no,x.stakeholder].filter(Boolean).map(esc).join(' · ')||'—'}</td><td><span class="catalog-pill${x.active?'':' archived'}">${x.active?'فعال':'بایگانی‌شده'}</span></td><td><button type="button" class="ghost" data-cat-row="${i}"${catalogBusy?' disabled':''}>${x.active?'بایگانی':'بازیابی'}</button></td></tr>`).join('')}</tbody></table>`;
+  const body=rows.map((item,index)=>{
+    const role=manageStaffRole?(ROLE_LABEL[item.staff_role]||'بدون حساب'):null;
+    const details=[item.employee_no,item.department,item.contract_no,item.stakeholder,role].filter(Boolean).map(esc).join(' · ')||'—';
+    const disabled=catalogBusy?' disabled':'';
+    let actions=`<button type="button" class="ghost" data-cat-row="${index}"${disabled}>${item.active?'بایگانی':'بازیابی'}</button>`;
+    if(manageStaffRole&&item.active){
+      const label=item.staff_role==='head'?'تبدیل به کارشناس':'تعیین به‌عنوان رئیس واحد';
+      actions+=` <button type="button" class="ghost" data-cat-role="${index}"${disabled}>${label}</button>`;
+      if(!item.staff_role) actions+=` <button type="button" class="ghost" data-cat-create="${index}"${disabled}>تعریف حساب کارشناس</button>`;
+    }
+    const pill=`<span class="catalog-pill${item.active?'':' archived'}">${item.active?'فعال':'بایگانی‌شده'}</span>`;
+    return `<tr><td dir="auto">${esc(item.name)}</td><td>${details}</td><td>${pill}</td><td>${actions}</td></tr>`;
+  }).join('');
+  $('#catTable').innerHTML=`<p class="hint">${faN(rows.length)} مورد</p><table><thead><tr><th>نام</th><th>مشخصات</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>${body}</tbody></table>`;
+  $('#catTable').querySelectorAll('[data-cat-role], [data-cat-create]').forEach(b=>b.onclick=()=>{
+    const item=rows[b.dataset.catRole??b.dataset.catCreate];
+    const role=b.hasAttribute('data-cat-create')||item.staff_role==='head'?'expert':'head';
+    if(!confirm(`نقش «${item.name}» روی «${ROLE_LABEL[role]}» تنظیم شود؟`)) return;
+    changeCatalog({p_kind:'personnel',p_action:'staff_role',p_id:item.id,p_meta:{staff_role:role}},'نقش ذخیره شد. حساب تازه با صدور رمز توسط ادمین فعال می‌شود.');
+  });
   $('#catTable').querySelectorAll('[data-cat-row]').forEach(b=>b.onclick=()=>{
     const item=rows[b.dataset.catRow],kind=$('#catKind').value;
     if(item.active&&!confirm(`«${item.name}» بایگانی شود؟ گزارش‌های قبلی حذف نمی‌شوند.`)) return;
@@ -2296,7 +2318,7 @@ function renderCatalog(){
   });
 }
 async function loadCatalog(){
-  if(!['admin','head'].includes(state.role)) return;
+  if(!['admin','head','secretary'].includes(state.role)) return;
   if(state.role==='head') $('#catKind').value='personnel';
   const ticket=++catalogSeq, kind=$('#catKind').value;
   const role=state.role;
@@ -2322,7 +2344,7 @@ async function loadCatalog(){
   finally{if(ticket===catalogSeq) $('#catAdd').disabled=catalogBusy;}
 }
 async function changeCatalog(params,success){
-  if(!['admin','head'].includes(state.role)||catalogBusy) return;
+  if(!['admin','head','secretary'].includes(state.role)||catalogBusy) return;
   const scope=state.demoScope, role=state.role;
   catalogBusy=true;$('#catKind').disabled=true;$('#catAdd').disabled=true;renderCatalog();catMsg('');
   try{
@@ -2334,7 +2356,7 @@ async function changeCatalog(params,success){
     }
     state.demoData=null;
     await loadCatalog();
-    try{await loadAll(); if(state.role!=='expert') render();}
+    try{if(role!=='secretary'){await loadAll(); if(state.role!=='expert') render();}}
     catch(e){catMsg(success+' برای تازه‌کردن فرم‌ها، صفحه را بازخوانی کنید.',true);return;}
     if(scope===state.demoScope) catMsg(success);
   }catch(e){ if(scope===state.demoScope) catMsg(e.message,true); }
@@ -2343,7 +2365,11 @@ async function changeCatalog(params,success){
 function submitCatalog(e){
   e.preventDefault();
   const kind=$('#catKind').value,meta={};
-  if(kind==='personnel') {meta.employee_no=asciiDigits($('#catEmployee').value).trim();meta.department_id=Number($('#catDept').value)||null;}
+  if(kind==='personnel'){
+    meta.employee_no=asciiDigits($('#catEmployee').value).trim();
+    meta.department_id=Number($('#catDept').value)||null;
+    if(state.role==='secretary') meta.staff_role=$('#catStaffRole').value;
+  }
   if(kind==='projects'){meta.contract_no=$('#catContract').value.trim();meta.stakeholder_id=Number($('#catStake').value)||null;}
   changeCatalog({p_kind:kind,p_action:'add',p_name:$('#catName').value.trim(),p_meta:meta},'مورد جدید به فهرست اضافه شد.');
 }
@@ -2628,6 +2654,7 @@ async function startApp(access=null){
   state.role=access.role; state.employeeId=access.employee_id; state.departmentId=access.department_id; state.employeeNo=access.employee_no||null;
   state.permissions=access.permissions||[];
   state.tabs=tabsForAccess(access);
+  $('#catSecretaryNote').hidden=state.role!=='secretary';
   if(state.role==='admin'){
     $('#appRoot').classList.add('is-admin');
     const buttons=Array.from(document.querySelectorAll('.tab[data-tab]'));
@@ -2666,6 +2693,7 @@ function resetUi(){
   window.resetAdminFeedback?.();
   adminMobileTables.disconnect();
   $('#appRoot').classList.remove('is-admin');
+  $('#catSecretaryNote').hidden=true;
   rowReviewFeedback={};
   rowReviewPeriod='';
   ++rowReviewRequest;

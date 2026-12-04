@@ -504,10 +504,11 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 <main id="tab-catalog" class="tabpane">
   <section class="card">
     <h3>مدیریت فهرست‌های پایه</h3>
+    <p class="hint" id="catSecretaryNote" hidden>برای حذف از فهرست فعال، «بایگانی» را بزنید. برای ورود افراد تازه، ادمین باید از بخش حساب‌ها رمز موقت صادر کند.</p>
     <p class="hint" id="catHeadNote" hidden>دسترسی شما «رییس دپارتمان» است: فقط کارشناسان واحد خودتان در این فهرست دیده می‌شوند و می‌توانید آن‌ها را اضافه یا بایگانی کنید.</p>
     <p class="hint">فهرست‌های موجود حفظ شده‌اند. بایگانی، گزینه را از ثبت جدید حذف می‌کند و سوابق گزارش‌ها را نگه می‌دارد. بایگانی کارشناس دسترسی نقش کارشناسیِ متصل را هم غیرفعال می‌کند.</p>
     <div class="catalog-toolbar">
-      <label>فهرست<select id="catKind"><option value="personnel">کارشناسان</option><option value="projects">پروژه‌ها</option><option value="stakeholders">ذینفعان</option></select></label>
+      <label>فهرست<select id="catKind"><option value="personnel">کارشناسان و رؤسای واحد</option><option value="projects">پروژه‌ها</option><option value="stakeholders">ذینفعان</option></select></label>
       <label>وضعیت<select id="catStatus"><option value="all">همه</option><option value="active">فعال</option><option value="archived">بایگانی‌شده</option></select></label>
       <label>جست‌وجو<input type="search" id="catSearch" placeholder="نام، کد یا واحد"></label>
     </div>
@@ -515,6 +516,7 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
       <label>نام<input id="catName" required maxlength="250"></label>
       <label id="catEmployeeField">کد پرسنلی<input id="catEmployee" maxlength="40" required></label>
       <label id="catDeptField">دپارتمان<select id="catDept" required></select></label>
+      <label id="catStaffRoleField" hidden>نقش پرسنل<select id="catStaffRole"><option value="expert">کارشناس</option><option value="head">رئیس واحد</option></select></label>
       <label id="catContractField" hidden>شماره قرارداد (اختیاری)<input id="catContract" maxlength="100"></label>
       <label id="catStakeField" hidden>ذینفع پروژه (اختیاری)<select id="catStake"></select></label>
       <div class="actions"><button class="primary" type="submit" id="catAdd">افزودن به فهرست</button></div>
@@ -621,7 +623,7 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=admin-mobile46"></script>
+<script src="app.js?v=secretary47"></script>
 <script src="footer-verse.js?v=poets45" defer></script>
 <script src="admin-feedback.js" defer></script>
 </body>
