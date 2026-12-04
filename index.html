@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="report-pickers.css">
 <link rel="stylesheet" href="footer-verse.css?v=feedback42">
 <link rel="stylesheet" href="admin-feedback.css">
+<link rel="stylesheet" href="admin-mobile.css">
 </head>
 <body>
 
@@ -74,6 +75,10 @@
     <button class="tab" id="btnLogout">خروج</button>
   </div>
 </header>
+<div class="admin-mobile-nav">
+  <label for="adminSection">بخش</label>
+  <select id="adminSection"></select>
+</div>
 
 <dialog id="passwordDialog" class="auth-card" aria-labelledby="passwordTitle">
   <form id="passwordForm">
@@ -377,6 +382,16 @@
 </main>
 
 <main id="tab-accounts" class="tabpane">
+  <section class="card">
+    <div class="section-head"><div><h3>حساب‌ها و نقش‌های فعلی</h3><p class="hint">برای صدور رمز تازه، «بازنشانی رمز» را کنار حساب انتخاب کنید. کاربر پس از ورود با رمز موقت باید آن را تغییر دهد.</p></div>
+      <button type="button" class="ghost" id="accRefresh">به‌روزرسانی فهرست</button></div>
+    <p id="lastAccountSignIn" class="hint" role="status"></p>
+    <div id="accountsTable" class="tblwrap"></div>
+    <p id="accountPasswordMsg" class="msg err" role="status"></p>
+    <h3>حساب‌های محرمانهٔ مدیریتی</h3>
+    <div id="leadershipAccounts" class="tblwrap"></div>
+  </section>
+
   <section class="card formcard">
     <h3>ساخت حساب پرسنلی با کد</h3>
     <p class="hint">هر خط: <code dir="ltr">کد پرسنلی | نقش</code>. نام کاربری و رمز اولیه هر دو کد پرسنلی است؛ پس از اولین ورود، تغییر رمز حداقل ۶ کاراکتری اجباری می‌شود. فقط افراد فعالِ ثبت‌شده در واحدها پذیرفته می‌شوند.</p>
@@ -440,15 +455,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
     </form>
   </section>
 
-  <section class="card">
-    <div class="section-head"><div><h3>حساب‌ها و نقش‌های فعلی</h3><p class="hint">برای صدور رمز تازه، «بازنشانی رمز» را کنار حساب انتخاب کنید. کاربر پس از ورود با رمز موقت باید آن را تغییر دهد.</p></div>
-      <button type="button" class="ghost" id="accRefresh">به‌روزرسانی فهرست</button></div>
-    <p id="lastAccountSignIn" class="hint" role="status"></p>
-    <div id="accountsTable" class="tblwrap"></div>
-    <p id="accountPasswordMsg" class="msg err" role="status"></p>
-    <h3>حساب‌های محرمانهٔ مدیریتی</h3>
-    <div id="leadershipAccounts" class="tblwrap"></div>
-  </section>
 </main>
 
 <main id="tab-access" class="tabpane">
@@ -615,7 +621,7 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=last-login44"></script>
+<script src="app.js?v=admin-mobile46"></script>
 <script src="footer-verse.js?v=poets45" defer></script>
 <script src="admin-feedback.js" defer></script>
 </body>

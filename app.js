@@ -2537,6 +2537,40 @@ function syncFilters(){ // حفظ مقادیر بعد از reload
   closePersonFilter();
 }
 
+const adminMobileViewport=matchMedia('(max-width:768px)');
+function labelAdminMobileTables(){
+  document.querySelectorAll('.tblwrap table:not([data-mobile-layout]), .minitable table:not([data-mobile-layout])').forEach(table=>{
+    const [header,...rows]=Array.from(table.rows);
+    if(!header||!rows.length) return;
+    const labels=Array.from(header.cells,cell=>cell.textContent.trim());
+    if(!labels.length||!Array.from(header.cells).every(cell=>cell.tagName==='TH'&&cell.colSpan===1)
+      ||!rows.every(row=>row.cells.length===labels.length&&Array.from(row.cells).every(cell=>cell.tagName==='TD'&&cell.colSpan===1&&cell.rowSpan===1))) return;
+
+    table.dataset.mobileLayout='';
+    table.setAttribute('role','table');
+    for(const group of table.querySelectorAll('thead,tbody,tfoot')) group.setAttribute('role','rowgroup');
+    header.dataset.mobileHeader='';
+    header.setAttribute('role','row');
+    Array.from(header.cells).forEach(cell=>cell.setAttribute('role','columnheader'));
+    for(const row of rows){
+      row.dataset.mobileRow='';
+      row.setAttribute('role','row');
+      Array.from(row.cells).forEach((cell,index)=>{
+        cell.dataset.mobileLabel=labels[index];
+        cell.setAttribute('role','cell');
+      });
+    }
+  });
+}
+
+const adminMobileTables=new MutationObserver(labelAdminMobileTables);
+function watchAdminMobileTables(){
+  adminMobileTables.disconnect();
+  if(state.role!=='admin'||!adminMobileViewport.matches) return;
+  labelAdminMobileTables();
+  adminMobileTables.observe($('#appRoot'),{childList:true,subtree:true});
+}
+
 function selectTab(tab){
   if(tab!==null&&!state.tabs.includes(tab)) return;
   document.querySelectorAll('.tab[data-tab]').forEach(b=>{
@@ -2545,13 +2579,14 @@ function selectTab(tab){
   });
   document.querySelectorAll('.tabpane').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
   state.tab=tab;
+  if(state.role==='admin') $('#adminSection').value=tab;
   $('#tab-no-permissions').classList.toggle('active',tab===null);
   $('#managementHero').hidden=tab!=='dash'||!officialManagement();
   $('#btnPrint').hidden=tab!=='dash'||!['admin','management','head'].includes(state.role);
   if(tab!=='dash') exitDemo();
   updateDemoUi();
   updateScopeNote();
-  $('#filters').style.display=tab==='dash'||tab==='table'?'flex':'none';
+  $('#filters').style.display=tab==='dash'||tab==='table'?'':'none';
   if(tab==='form'){
     updateDeadlineOverride();
     $('#monthlyBackup').hidden=state.role!=='admin';
@@ -2593,6 +2628,12 @@ async function startApp(access=null){
   state.role=access.role; state.employeeId=access.employee_id; state.departmentId=access.department_id; state.employeeNo=access.employee_no||null;
   state.permissions=access.permissions||[];
   state.tabs=tabsForAccess(access);
+  if(state.role==='admin'){
+    $('#appRoot').classList.add('is-admin');
+    const buttons=Array.from(document.querySelectorAll('.tab[data-tab]'));
+    fillSelect('#adminSection',state.tabs.map(v=>({v,t:buttons.find(button=>button.dataset.tab===v).textContent.trim()})));
+    watchAdminMobileTables();
+  }
   $('nav.tabs').classList.toggle('single-tab',state.tabs.length<=1);
   state.positionTitle=access.position_title;
   state.displayName=access.display_name;
@@ -2623,6 +2664,8 @@ async function refreshAccessPolicy(){
 }
 function resetUi(){
   window.resetAdminFeedback?.();
+  adminMobileTables.disconnect();
+  $('#appRoot').classList.remove('is-admin');
   rowReviewFeedback={};
   rowReviewPeriod='';
   ++rowReviewRequest;
@@ -2720,6 +2763,11 @@ document.addEventListener('DOMContentLoaded', ()=>{
     select.addEventListener('change',render);
   });
   document.querySelectorAll('.tab[data-tab]').forEach(b=>b.onclick=()=>selectTab(b.dataset.tab));
+  $('#adminSection').onchange=e=>{
+    selectTab(e.target.value);
+    window.scrollTo(0,0);
+  };
+  adminMobileViewport.addEventListener('change',watchAdminMobileTables);
   $('#btnDemo').onclick=toggleDemo;
   $('#portfolioBy').onchange=()=>renderPortfolio();
   $('#catKind').onchange=()=>{$('#catForm').reset();$('#catSearch').value='';catMsg('');loadCatalog();};
