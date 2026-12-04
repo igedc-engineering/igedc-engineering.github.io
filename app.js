@@ -2610,6 +2610,7 @@ async function refreshAccessPolicy(){
   }
 }
 function resetUi(){
+  window.resetAdminFeedback?.();
   rowReviewFeedback={};
   rowReviewPeriod='';
   ++rowReviewRequest;

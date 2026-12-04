@@ -1,0 +1,57 @@
+.formgrid .letter-number-choice {
+  display: inline-flex;
+  justify-self: start;
+  gap: .3rem;
+}
+.formgrid .letter-number-choice #eNoLetterNumber {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: none;
+  padding: 0;
+  margin: 0;
+}
+.admin-feedback-dialog {
+  box-sizing: border-box;
+  width: min(42rem, calc(100vw - 1.5rem));
+  max-height: 88dvh;
+  overflow: auto;
+}
+.admin-feedback-heading, .admin-feedback-list-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .6rem;
+}
+.admin-feedback-list-heading {
+  margin-top: 1rem;
+}
+.admin-feedback-dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+}
+.admin-feedback-dialog form > button {
+  margin-top: .5rem;
+}
+.admin-feedback-dialog form > label {
+  display: grid;
+  gap: .2rem;
+}
+.admin-feedback-message {
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  padding: .75rem;
+  margin: .5rem 0;
+}
+.admin-feedback-message h3, .admin-feedback-message p {
+  margin: 0 0 .3rem;
+}
+.admin-feedback-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.admin-feedback-reply {
+  border-inline-start: 2px solid var(--accent, #26a69a);
+  padding-inline-start: .7rem;
+  margin-top: .75rem;
+}
