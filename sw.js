@@ -1,7 +1,7 @@
 /* Service Worker — داشبورد عملکرد معاونت مهندسی */
 'use strict';
 
-const CACHE_NAME = 'engkpi-shell-v38';
+const CACHE_NAME = 'engkpi-shell-v39';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,8 @@ const SHELL_ASSETS = [
   './igedc-station.webp',
   './assets/gas-compressor-station.webp',
   './report-pickers.css',
+  './footer-verse.css',
+  './footer-verse.js',
   './app.js?v=direct-head38',
   './monthly-backup-word.js?v=hint24',
   './config.js?v=hint24',

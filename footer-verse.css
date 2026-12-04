@@ -1,0 +1,24 @@
+.footer-verse {
+  max-inline-size: 42rem;
+  margin: 0 auto .7rem;
+  padding: .55rem .75rem;
+  border-inline-start: 2px solid var(--accent, #26a69a);
+}
+.footer-verse blockquote {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 1.4rem;
+  row-gap: .1rem;
+  margin: 0;
+  font-size: clamp(.85rem, 2.6vw, 1rem);
+  line-height: 1.9;
+}
+.footer-verse figcaption {
+  margin-block-start: .22rem;
+  font-size: .75rem;
+}
+.footer-verse a {
+  color: inherit;
+  text-underline-offset: .2em;
+}
