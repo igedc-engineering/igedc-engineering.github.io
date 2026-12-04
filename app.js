@@ -1576,7 +1576,8 @@ async function runReport(action, extra, success){
   if(reportBusy) return;
   reportBusy=true; renderMyRows(); reportMsg('');
   try{
-    await rpc('kpi_report_action',{p_action:action,...reportPeriod(),...extra});
+    const result=await rpc('kpi_report_action',{p_action:action,...reportPeriod(),...extra});
+    if(action==='submit') success=result?.status==='submitted'?'گزارش ثبت نهایی و قفل شد.':'گزارش برای بررسی رئیس واحد ارسال شد.';
     clearEntry();
     try{
       await loadAll();
@@ -1683,6 +1684,7 @@ function renderMyRows(){
   $('#eYear').disabled=$('#eMonth').disabled=reportBusy;
   $('#ePerson').disabled=state.role!=='admin'||reportBusy;
   $('#eSubmit').disabled=!editable;
+  $('#eSubmitMonth').textContent=state.role==='head'?'ثبت نهایی گزارش':state.role==='admin'?'ثبت یا ارسال گزارش':'ارسال برای بررسی رئیس واحد';
   syncReportPickers(editable);
   $('#eSubmit').textContent=editing?'ذخیرهٔ ویرایش':'ذخیرهٔ فعالیت';
   $('#eCancelEdit').hidden=!editing||locked;
@@ -2750,7 +2752,9 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('#eNoLetterNumber').onchange=syncLetterNumberField;
   $('#eCancelEdit').onclick=()=>{ clearEntry(); renderMyRows(); };
   $('#eSubmitMonth').onclick=()=>{
-    if(confirm(state.role==='head'?'گزارش شما برای بررسی ادمین ارسال و قفل شود؟':'گزارش برای بررسی ارسال و قفل شود؟')) runReport('submit',{},'گزارش برای بررسی ارسال شد.');
+    const question=state.role==='head'?'گزارش شما ثبت نهایی و قفل شود؟':
+      state.role==='admin'?'عملیات ثبت گزارش برای کارشناس انتخاب‌شده انجام شود؟':'گزارش برای بررسی رئیس واحد ارسال و قفل شود؟';
+    if(confirm(question)) runReport('submit',{});
   };
   $('#eReopen').onclick=()=>{
     if(confirm('گزارش به پیش‌نویس برگردد تا قابل اصلاح باشد؟')) runReport('reopen',{},'گزارش برای اصلاح باز شد.');
