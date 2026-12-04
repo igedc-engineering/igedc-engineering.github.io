@@ -2051,6 +2051,7 @@ async function loadAccounts(){
   const current=()=>scope===state.demoScope&&state.role==='admin'&&state.tab==='accounts';
   $('#accountsTable').innerHTML=emptyBox('در حال دریافت حساب‌ها…');
   $('#leadershipAccounts').replaceChildren();
+  $('#lastAccountSignIn').textContent='';
   $('#accountPasswordMsg').textContent='';
   try{
     const rows=await rpc('kpi_accounts');
@@ -2063,25 +2064,35 @@ async function loadAccounts(){
     if(current()) $('#accountsTable').innerHTML=emptyBox('دریافت فهرست حساب‌ها ناموفق بود: '+e.message);
   }
 }
+const accountSignInFormat = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  timeZone:'Asia/Tehran', dateStyle:'medium', timeStyle:'medium', hourCycle:'h23'
+});
 function renderAccounts(rows){
   const general=[], leadership=[];
-  rows.forEach((account,index)=>{
+  const bySignIn=rows.map((account,index)=>({account,index,signedInAt:Date.parse(account.last_sign_in_at)||0}))
+    .sort((a,b)=>b.signedInAt-a.signedInAt);
+  const latest=bySignIn[0];
+  $('#lastAccountSignIn').textContent=latest?.signedInAt
+    ? `آخرین ورود به سامانه — ${latest.account.name||latest.account.username||'حساب کاربری'}، ${accountSignInFormat.format(latest.signedInAt)} به وقت تهران`
+    : 'هنوز ورودی ثبت نشده است.';
+  for(const {account,index,signedInAt} of bySignIn){
     const initial=Boolean(account.leadership_title&&!account.password_issued&&['engineering_viewer','management','executive_viewer'].includes(account.role));
     const status=initial?'رمز صادر نشده':account.active===false?'کارشناس بایگانی‌شده':
       account.must_change_password?'در انتظار تغییر رمز':account.role==='none'?'بدون دسترسی':'فعال';
     const action=accountPasswordButton(account,index,initial);
     const username=`<span dir="ltr">${esc(account.username||'—')}</span>`;
+    const lastSignIn=signedInAt?esc(accountSignInFormat.format(signedInAt)):'ورود ثبت نشده';
     if(account.leadership_title){
-      leadership.push([username,esc(account.name),esc(account.leadership_title),esc(ROLE_LABEL[account.role]||'بدون نقش'),status,action]);
+      leadership.push([username,esc(account.name),esc(account.leadership_title),esc(ROLE_LABEL[account.role]||'بدون نقش'),status,lastSignIn,action]);
     }else{
       general.push([username,esc(ROLE_LABEL[account.role]||'بدون نقش'),esc(account.employee_no||'—'),
-        esc([account.name,account.department].filter(Boolean).join(' — ')||'—'),status,action]);
+        esc([account.name,account.department].filter(Boolean).join(' — ')||'—'),status,lastSignIn,action]);
     }
-  });
+  }
   $('#accountsTable').innerHTML=managementTable(
-    ['نام کاربری','نقش','کد پرسنلی','نام / واحد','وضعیت ورود','عملیات'],general,'حسابی ثبت نشده است.');
+    ['نام کاربری','نقش','کد پرسنلی','نام / واحد','وضعیت ورود','آخرین ورود (تهران)','عملیات'],general,'حسابی ثبت نشده است.');
   $('#leadershipAccounts').innerHTML=managementTable(
-    ['نام کاربری','نام','سمت','سطح دسترسی','وضعیت ورود','عملیات'],leadership,'حسابی ثبت نشده است.');
+    ['نام کاربری','نام','سمت','سطح دسترسی','وضعیت ورود','آخرین ورود (تهران)','عملیات'],leadership,'حسابی ثبت نشده است.');
 }
 async function issueAccountPassword(account,button,current){
   const dialog=$('#accountPasswordDialog');
@@ -2632,7 +2643,7 @@ function resetUi(){
   $('#reportRejection').hidden=true;
   $('#reportRejection').textContent='';
   if($('#rejectReportDialog').open) $('#rejectReportDialog').close();
-  for(const id of ['leadershipPeriod','leadershipUnit','leadershipPerson','leadershipContent','leadershipAccounts','leadershipMsg','accountPasswordMsg','accountsTable']){
+  for(const id of ['leadershipPeriod','leadershipUnit','leadershipPerson','leadershipContent','leadershipAccounts','leadershipMsg','accountPasswordMsg','accountsTable','lastAccountSignIn']){
     document.getElementById(id).replaceChildren();
   }
   const credentials=$('#accountPasswordDialog');
