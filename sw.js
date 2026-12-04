@@ -1,7 +1,7 @@
 /* Service Worker — داشبورد عملکرد معاونت مهندسی */
 'use strict';
 
-const CACHE_NAME = 'engkpi-shell-v44';
+const CACHE_NAME = 'engkpi-shell-v45';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -13,7 +13,7 @@ const SHELL_ASSETS = [
   './assets/gas-compressor-station.webp',
   './report-pickers.css',
   './footer-verse.css?v=feedback42',
-  './footer-verse.js?v=feedback42',
+  './footer-verse.js?v=poets45',
   './admin-feedback.js',
   './admin-feedback.css',
   './app.js?v=last-login44',
