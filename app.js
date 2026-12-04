@@ -1,6 +1,7 @@
 /* داشبورد عملکرد معاونت مهندسی — بدون وابستگی خارجی (SVG سفارشی) */
 'use strict';
 
+const MIN_PASSWORD_LENGTH = 6;
 const FA_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
 const SRC_FA = {pargar:'پرگار', pmis:'PMIS', inquiry:'استعلام', meeting_mission_committee:'جلسات/مأموریت/کمیته',
                 procedure:'دستورالعمل', gis:'GIS', other:'سایر'};
@@ -2144,7 +2145,7 @@ async function createAccount(e){
   if(state.role!=='admin') return;
   const btn=$('#accCreate'), email=$('#accEmail').value.trim(), password=$('#accPass').value;
   const role=$('#accRole').value, no=asciiDigits($('#accEmployee').value).trim();
-  if(password.length<8){ accMsg('رمز عبور باید حداقل ۸ کاراکتر باشد.',true); return; }
+  if([...password].length<MIN_PASSWORD_LENGTH){ accMsg('رمز عبور باید حداقل ۶ کاراکتر باشد.',true); return; }
   if((role==='expert'||role==='head')&&!no){ accMsg('برای این نقش، کد پرسنلی فعال لازم است.',true); return; }
   btn.disabled=true; accMsg('در حال ساخت حساب…');
   try{
@@ -2190,7 +2191,7 @@ function parseBulk(text){
     let error=null;
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) error='ایمیل نامعتبر';
     else if(!role) error='نقش مدیریتی یا ادمین را وارد کنید؛ حساب پرسنل را با کد بسازید.';
-    else if(password&&password.length<8) error='رمز کوتاه‌تر از ۸ کاراکتر';
+    else if(password&&[...password].length<MIN_PASSWORD_LENGTH) error='رمز کوتاه‌تر از ۶ کاراکتر';
     return {line:i+1,email,employeeNo:'',role,password,error};
   });
 }
@@ -2570,7 +2571,7 @@ async function startApp(access=null){
     $('#passwordTitle').textContent=state.passwordReset?'برای ادامه، رمز موقت را عوض کنید':'برای ادامه، رمز اولیه را عوض کنید';
     $('#savePassword').textContent=state.passwordReset?'ذخیره و ورود دوباره':'تغییر رمز و ادامه';
     $('#cancelPassword').hidden=true;
-    $('#passwordMsg').textContent='برای امنیت حساب، پیش از دسترسی به سامانه یک رمز جدیدِ حداقل ۱۲ کاراکتری انتخاب کنید.';
+    $('#passwordMsg').textContent='برای امنیت حساب، پیش از دسترسی به سامانه یک رمز جدیدِ حداقل ۶ کاراکتری انتخاب کنید.';
     $('#passwordDialog').showModal();
     return;
   }
@@ -2869,7 +2870,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('#passwordForm').onsubmit=async e=>{
     e.preventDefault();
     const password=$('#newPass').value, msg=$('#passwordMsg'), button=$('#savePassword');
-    if(password.length<12){ msg.textContent='رمز جدید باید حداقل ۱۲ کاراکتر باشد.'; return; }
+    if([...password].length<MIN_PASSWORD_LENGTH){ msg.textContent='رمز جدید باید حداقل ۶ کاراکتر باشد.'; return; }
     if((state.passwordReset||state.leadershipPassword)&&new TextEncoder().encode(password).length>72){msg.textContent='رمز جدید طولانی است.';return;}
     if(password!==$('#confirmPass').value){ msg.textContent='رمز جدید و تکرار آن یکسان نیستند.'; return; }
     if(!session || !session.access_token){ passwordDialog.close(); showLogin(); return; }

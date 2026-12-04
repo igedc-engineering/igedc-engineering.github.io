@@ -78,8 +78,8 @@
 <dialog id="passwordDialog" class="auth-card" aria-labelledby="passwordTitle">
   <form id="passwordForm">
     <h2 id="passwordTitle">تغییر رمز عبور</h2>
-    <label>رمز جدید (حداقل ۱۲ کاراکتر)<input type="password" id="newPass" minlength="12" autocomplete="new-password" required></label>
-    <label>تکرار رمز جدید<input type="password" id="confirmPass" minlength="12" autocomplete="new-password" required></label>
+    <label>رمز جدید (حداقل ۶ کاراکتر)<input type="password" id="newPass" minlength="6" autocomplete="new-password" required></label>
+    <label>تکرار رمز جدید<input type="password" id="confirmPass" minlength="6" autocomplete="new-password" required></label>
     <div class="actions">
       <button class="primary" type="submit" id="savePassword">ذخیره و ورود دوباره</button>
       <button class="ghost" type="button" id="cancelPassword">انصراف</button>
@@ -379,7 +379,7 @@
 <main id="tab-accounts" class="tabpane">
   <section class="card formcard">
     <h3>ساخت حساب پرسنلی با کد</h3>
-    <p class="hint">هر خط: <code dir="ltr">کد پرسنلی | نقش</code>. نام کاربری و رمز اولیه هر دو کد پرسنلی است؛ پس از اولین ورود، تغییر رمز حداقل ۱۲ کاراکتری اجباری می‌شود. فقط افراد فعالِ ثبت‌شده در واحدها پذیرفته می‌شوند.</p>
+    <p class="hint">هر خط: <code dir="ltr">کد پرسنلی | نقش</code>. نام کاربری و رمز اولیه هر دو کد پرسنلی است؛ پس از اولین ورود، تغییر رمز حداقل ۶ کاراکتری اجباری می‌شود. فقط افراد فعالِ ثبت‌شده در واحدها پذیرفته می‌شوند.</p>
     <form id="staffBulkForm" autocomplete="off">
       <textarea id="staffBulkList" rows="5" dir="ltr" placeholder="531029 | head
 548947 | expert"></textarea>
@@ -397,7 +397,7 @@
     <form id="newAccountForm" class="formgrid" autocomplete="off">
       <label>ایمیل<input type="email" required id="accEmail" placeholder="name@company.ir"></label>
       <label>رمز عبور اولیه (حداقل ۸ کاراکتر)
-        <div class="drow"><input type="text" required id="accPass" minlength="8" autocomplete="new-password" placeholder="رمز اولیه">
+        <div class="drow"><input type="text" required id="accPass" minlength="6" autocomplete="new-password" placeholder="رمز اولیه">
         <button type="button" class="ghost" id="accPassGen" title="تولید رمز تصادفی">تولید</button></div>
       </label>
       <label>نقش
@@ -614,7 +614,7 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=feedback42"></script>
+<script src="app.js?v=password43"></script>
 <script src="footer-verse.js?v=feedback42" defer></script>
 <script src="admin-feedback.js" defer></script>
 </body>
