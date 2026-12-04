@@ -254,7 +254,11 @@
       </label>
       <label>فعالیت <select id="eActivity"></select></label>
       <label>ذینفع <select id="eStake"></select></label>
-      <label>پروژه (اختیاری) <select id="eProject"></select></label>
+      <label>جست‌وجوی پروژه
+        <input type="search" id="eProjectSearch" placeholder="نام پروژه را بنویسید" autocomplete="off" aria-controls="eProject">
+        <small class="hint" id="eProjectSearchStatus" role="status"></small>
+      </label>
+      <label>پروژه (الزامی) <select id="eProject" required></select></label>
       <label>نفرساعت <input type="number" id="eHours" min="0" step="0.25" placeholder="مثلاً 8"></label>
       <label>تعداد مدرک/موضوع <input type="number" id="eDocs" min="0" step="1" placeholder="مثلاً 2"></label>
       <label class="hl" id="eHint" hidden>💡 امتیاز Effort/Value خودکار از ماتریس فعالیت انتخاب می‌شود.</label>
@@ -549,6 +553,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=design35"></script>
+<script src="app.js?v=project36"></script>
 </body>
 </html>
