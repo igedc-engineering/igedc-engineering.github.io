@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="footer-verse.css?v=feedback42">
 <link rel="stylesheet" href="admin-feedback.css">
 <link rel="stylesheet" href="admin-mobile.css">
+<link rel="stylesheet" href="document-matrix.css">
 </head>
 <body>
 
@@ -58,6 +59,7 @@
   <nav class="tabs">
     <button class="tab active" data-tab="dash">داشبورد</button>
     <button class="tab" data-tab="leadership">گزارش‌های نهایی</button>
+    <button class="tab" data-tab="doc-matrix">ماتریس بررسی مدارک</button>
     <button class="tab" data-tab="scores">امتیازدهی فعالیت‌ها</button>
     <button class="tab" data-tab="form">فرم ورود ماهانه</button>
     <button class="tab" data-tab="review">بررسی گزارش‌ها</button>
@@ -129,6 +131,24 @@
 </section>
 
 <!-- ============ تب داشبورد ============ -->
+<main id="tab-doc-matrix" class="tabpane">
+  <section class="card">
+    <div class="section-head"><h3>ماتریس بررسی مدارک مهندسی</h3><button type="button" id="matrixRefresh" class="ghost">به‌روزرسانی</button></div>
+    <p class="hint">برای بررسی اولیه یک مدرک، به هر ترکیب نوع پروژه و نوع مدرک، Value و Effort از ۱ تا ۱۰ و نفرساعت معیار بدهید. هر ردیف جداگانه ذخیره می‌شود.</p>
+    <p id="matrixStatus" class="msg" role="status"></p>
+    <div id="matrixRules"></div>
+  </section>
+  <section class="card">
+    <h3>تعیین نوع پروژه</h3>
+    <form id="matrixProjectForm" class="formgrid">
+      <label>پروژه<select id="matrixProject" required disabled></select></label>
+      <label>نوع پروژه<select id="matrixProjectType" disabled></select></label>
+      <div class="actions"><button type="submit" id="matrixProjectSave" class="primary" disabled>ذخیره نوع پروژه</button></div>
+    </form>
+    <p id="matrixProjectStatus" class="msg" role="status"></p>
+  </section>
+</main>
+
 <main id="tab-leadership" class="tabpane">
   <section class="card">
     <div class="section-head">
@@ -177,6 +197,7 @@
     <div class="kpi"><div class="kpi-v" id="kpiSub">—</div><div class="kpi-l">درصد گزارش‌دهی</div><div class="kpi-d" id="kpiSubD"></div></div>
   </section>
 
+  <section class="card" id="adminDocumentHours" hidden></section>
   <section class="grid">
     <div class="card management-legacy c2">
       <div class="chart-heading"><h3>روند ماهانه نفرساعت و تعداد فعالیت <span class="hint" id="trendDemoLabel" hidden>· مقایسهٔ داده‌های آزمایشی با شهریور واقعی</span></h3>
@@ -288,6 +309,10 @@
           <select id="eActivity" aria-hidden="true" tabindex="-1" hidden></select>
           <div id="eActivityOptions" class="report-picker-options" role="listbox" aria-label="نوع فعالیت" hidden></div>
         </div>
+      </div>
+      <div class="document-review-fields" id="documentReviewFields" hidden>
+        <label>نوع مدرک · بررسی اولیه<select id="eDocumentType"></select></label>
+        <p class="hint" id="documentReviewHint" aria-live="polite"></p>
       </div>
       <label>نفرساعت <input type="number" id="eHours" min="0" step="0.25" placeholder="مثلاً 8"></label>
       <label>تعداد مدرک/موضوع <input type="number" id="eDocs" min="0" step="1" placeholder="مثلاً 2"></label>
@@ -623,7 +648,8 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 
 <script src="config.js?v=hint24"></script>
 <script src="monthly-backup-word.js?v=hint24"></script>
-<script src="app.js?v=secretary47"></script>
+<script src="document-matrix.js"></script>
+<script src="app.js?v=document-matrix48"></script>
 <script src="footer-verse.js?v=poets45" defer></script>
 <script src="admin-feedback.js" defer></script>
 </body>

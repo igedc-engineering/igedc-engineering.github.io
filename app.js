@@ -114,6 +114,7 @@ function tabsForAccess(access){
   if(access.employee_id&&permissions.includes('own_entry')) tabs.push('form');
   if(permissions.some(p=>['organization','units','people','projects','stakeholders','activities','sources'].includes(p))) tabs.push('leadership');
   if(access.role==='head'&&permissions.includes('review')) tabs.push('review');
+  if(access.role==='engineering_viewer') tabs.push('doc-matrix');
   return tabs;
 }
 function rpc(name, payload={}){
@@ -133,7 +134,7 @@ async function loadAll(){
   let data;
   if(role==='admin') {
     const [logs,personnel,activities,stakeholders,projects,submissions,activityScoreMap]=await Promise.all([
-      allPages('activity_logs?select=id,period_year,period_month,hours,doc_count,source,letter_number,no_letter_number,letter_date,notes,quality_reason,activity_id,stakeholder_id,project_id,employee:personnel(id,department:departments(id,name_fa),name_en),activity:activities(general_fa,specific_title,effort_score,value_score),stakeholder:stakeholders(name_fa)&order=id'),
+      allPages('activity_logs?select=id,period_year,period_month,hours,doc_count,document_type_code,document_project_type,document_value,document_effort,document_standard_hours,document_matrix_version,source,letter_number,no_letter_number,letter_date,notes,quality_reason,activity_id,stakeholder_id,project_id,employee:personnel(id,department:departments(id,name_fa),name_en),activity:activities(general_fa,specific_title,effort_score,value_score),stakeholder:stakeholders(name_fa)&order=id'),
       allPages('personnel?select=id,employee_no,name_en,active,department:departments(id,name_fa)&order=name_en,id'),
       allPages('activities?select=id,general_fa,specific_title,effort_score,value_score,avg_hours_doc&order=general_fa,id'),
       allPages('stakeholders?select=id,name_fa,active&order=name_fa,id'),
@@ -297,6 +298,7 @@ function syncReportPickers(editable){
     if(picker)picker.sync(enabled);
     enabled=enabled&&Boolean($('#'+id).value);
   }
+  documentReviewMatrix.syncEntry(editable);
 }
 
 function closePersonFilter(){
@@ -624,12 +626,12 @@ function donut(data,opt={}){
 function bubbles(pts){
   if(!pts.length) return emptyBox('داده‌ای برای نمایش نیست');
   const W=520,H=300,padL=46,padR=18,padT=26,padB=44;
-  const maxX=7.5,minX=.5,maxY=10.5,minY=.5;
+  const maxX=10.5,minX=.5,maxY=10.5,minY=.5;
   const maxH=Math.max(...pts.map(p=>p.h),1);
   const X=v=>padL+(W-padL-padR)*(v-minX)/(maxX-minX);
   const Y=v=>H-padB-(H-padT-padB)*(v-minY)/(maxY-minY);
   let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="direction:ltr">`;
-  for(let g=1;g<=7;g++){
+  for(let g=1;g<=10;g++){
     s+=`<line x1="${X(g)}" y1="${padT}" x2="${X(g)}" y2="${H-padB}" stroke="#e2e8f0" stroke-opacity=".75"/>`;
     s+=`<text x="${X(g)}" y="${H-padB+16}" text-anchor="middle" font-size="10.5" fill="#475569">${g}</text>`;
   }
@@ -678,8 +680,8 @@ function renderSelectableChart(id,rows,options={}){
 function monthlyValueEffort(logs,periods){
   const totals=new Map();
   for(const log of logs){
-    const value=Number(log.activity?.value_score);
-    const effort=Number(log.activity?.effort_score);
+    const value=Number(log.document_value??log.activity?.value_score);
+    const effort=Number(log.document_effort??log.activity?.effort_score);
     const count=countOf(log);
     if(!Number.isFinite(value)||value<=0||!Number.isFinite(effort)||effort<=0||count<=0) continue;
     const key=periodKey(log);
@@ -771,6 +773,7 @@ function render(){
               .filter(s=>eligible.has(s.employee_id));
   const subPct=rk.length? Math.round(subm.length/rk.length*100):0;
 
+  documentReviewMatrix.renderAdminTotals(logs);
   $('#kpiHours').textContent=fmt(hours);
   $('#kpiHoursC').textContent=actLabel(events);
   $('#kpiHoursD').innerHTML= prevH? `<span class="${mom>=0?'up':'down'}">${mom>=0?'▲':'▼'} ${fmt(Math.abs(mom))}%</span> <span style="color:var(--muted)">ماه قبل: ${fmt(prevH)} نفرساعت · ${actLabel(prev.count)}</span>` : '<span style="color:var(--muted)">ماه قبل: —</span>';
@@ -818,8 +821,9 @@ function render(){
   const veAgg={};
   logs.forEach(l=>{ if(!l.activity) return;
     const deptId=l.employee?.department?.id||'',deptName=l.employee?.department?.name_fa||'';
-    const k=[l.activity_id||l.activity.id,l.activity.general_fa,l.activity.specific_title||'',deptId,l.activity.effort_score,l.activity.value_score].join('||');
-    if(!veAgg[k]) veAgg[k]={x:Number(l.activity.value_score), y:Number(l.activity.effort_score),
+    const effort=l.document_effort??l.activity.effort_score,value=l.document_value??l.activity.value_score;
+    const k=[l.activity_id||l.activity.id,l.activity.general_fa,l.activity.specific_title||'',deptId,effort,value].join('||');
+    if(!veAgg[k]) veAgg[k]={x:Number(value), y:Number(effort),
       h:0, n:0, t:(l.activity.specific_title||l.activity.general_fa)+(['admin','management'].includes(state.role)&&deptName?` · ${deptName}`:'')};
     veAgg[k].h+=Number(l.hours); veAgg[k].n+=countOf(l);
   });
@@ -893,7 +897,7 @@ const actLabel=n=>`${faN(n)} فعالیت`;
 
 function renderPriorities(items,hours){
   const groups=QUADRANTS.map(q=>{
-    const group=items.filter(p=>p.x>=1&&p.x<=7&&p.y>=1&&p.y<=10&&q.match(p.x,p.y)).sort((a,b)=>b.h-a.h);
+    const group=items.filter(p=>p.x>=1&&p.x<=10&&p.y>=1&&p.y<=10&&q.match(p.x,p.y)).sort((a,b)=>b.h-a.h);
     return {...q,count:group.length,hours:group.reduce((s,p)=>s+p.h,0),
       events:group.reduce((s,p)=>s+(p.n||0),0),leading:group.find(p=>p.h>0)?.t};
   });
@@ -1304,6 +1308,7 @@ function updateHint(){
   hint.textContent=t;
 }
 function applySuggestedHours(){
+  if(documentReviewMatrix.isDocumentReview()) return;
   const a=currentActivity();
   if(a && a.avg_hours_doc && Number($('#eDocs').value)>0)
     $('#eHours').value=fmt(Number($('#eDocs').value)*Number(a.avg_hours_doc)).replace(/,/g,'');
@@ -1590,6 +1595,7 @@ function letterNumberLabel(entry){
 }
 function clearEntry(){
   editing=null;
+  $('#eDocumentType').value='';
   for(const s of ['#eHours','#eDocs','#eDay','#eMon','#eYearD','#eNotes','#eStake','#eLetterNumber']) $(s).value='';
   fillReportProjects('');
   $('#eNoLetterNumber').checked=false;
@@ -1657,7 +1663,9 @@ async function submitLog(){
       const [yd,md,dd]=persianParts(date);
       if(yd!==yy||md!==mo||dd!==d) throw new Error('تاریخ نامه معتبر نیست.');
     }
-    await reviewAndSave({activity_id:aid,source,
+    const documentType=documentReviewMatrix.entryDocumentType();
+    if(documentType&&docs<=0) throw new Error('برای مدرک مهندسی تعداد را بیشتر از صفر وارد کنید.');
+    await reviewAndSave({activity_id:aid,source,document_type_code:documentType,
       stakeholder_id:Number(stakeholder)||null,project_id:projectId,
       hours,doc_count:docs,letter_number:letterNumber,no_letter_number:noLetterNumber,letter_date:date,notes:$('#eNotes').value||null});
   }catch(e){ reportMsg(e.message,true); }
@@ -1678,6 +1686,7 @@ function editEntry(l){
     }
     $(sel).value=id??'';
   }
+  $('#eDocumentType').value=l.document_type_code||'';
   $('#eHours').value=l.hours; $('#eDocs').value=l.doc_count; $('#eNotes').value=l.notes||'';
   $('#eLetterNumber').value=l.letter_number||'';
   $('#eNoLetterNumber').checked=l.no_letter_number===true;
@@ -1738,7 +1747,7 @@ function renderMyRows(){
     const decision=feedback[l.id];
     const result=decision?.decision==='approved'?'تأیید شد':decision?.decision==='rejected'?
       `<span class="msg err">${decision.revised?'اصلاح شد':'نیازمند اصلاح'} · ${esc(decision.reason)}</span>`:'—';
-    h+=`<tr><td>${esc(SRC_FA[l.source]||l.source)}</td><td>${esc(l.activity?.specific_title||l.activity?.general_fa||'—')}</td><td>${esc(l.stakeholder?.name_fa||'—')}</td><td>${fmt(l.hours)}</td><td>${fmt(l.doc_count)}</td><td dir="auto">${esc(letterNumberLabel(l))}</td><td class="ltr">${esc(l.letter_date||'—')}</td>`+
+    h+=`<tr><td>${esc(SRC_FA[l.source]||l.source)}</td><td>${esc(l.activity?.specific_title||l.activity?.general_fa||'—')}${documentReviewMatrix.entrySummary(l)}</td><td>${esc(l.stakeholder?.name_fa||'—')}</td><td>${fmt(l.hours)}</td><td>${fmt(l.doc_count)}</td><td dir="auto">${esc(letterNumberLabel(l))}</td><td class="ltr">${esc(l.letter_date||'—')}</td>`+
       `<td>${result}</td><td>${editable?`<button class="ghost" data-edit="${i}">ویرایش</button><button class="del" data-delete="${i}">حذف</button>`:''}</td></tr>`;
   });
   const t=tally(rows);
@@ -1901,6 +1910,7 @@ async function loadLeadershipReport(){
       content.append(summary);
     }
 
+    documentReviewMatrix.addLeadershipTotals(content,data.organization);
     const columns=['نفرساعت','تعداد فعالیت','مدرک / موضوع'];
     const measures=row=>[faN(row.hours),faN(row.activities),faN(row.documents)];
     if(data.units){
@@ -2621,7 +2631,9 @@ function selectTab(tab){
     loadHourSettings();
     loadOwnHourRequests();
     loadRowReviewFeedback();
+    documentReviewMatrix.load();
   }
+  if(tab==='doc-matrix') documentReviewMatrix.load(true);
   if(tab==='leadership') openLeadershipReport();
   if(tab==='review') openHeadReview();
   if(tab==='catalog') {catMsg('');loadCatalog();}
@@ -2691,6 +2703,7 @@ async function refreshAccessPolicy(){
 }
 function resetUi(){
   window.resetAdminFeedback?.();
+  documentReviewMatrix.reset();
   adminMobileTables.disconnect();
   $('#appRoot').classList.remove('is-admin');
   $('#catSecretaryNote').hidden=true;
@@ -2834,6 +2847,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('#eSource').onchange=()=>{refreshActivities();syncPickers();};
   $('#eActivity').onchange=()=>{updateHint();syncPickers();};
   $('#eDocs').onchange=applySuggestedHours;
+  documentReviewMatrix.bind();
   for(const sel of ['#ePerson','#eYear','#eMonth']) $(sel).onchange=()=>{
     clearEntry(); reportMsg(''); renderMyRows();
     if(sel!=='#ePerson') loadReportDeadline(true);
