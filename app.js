@@ -2245,7 +2245,7 @@ async function loadActivityScores(){
     $('#scoreTitle').textContent=state.role==='head'?'تعیین Effort واحد':'تعیین Value فعالیت‌ها';
     $('#scoreScope').textContent=state.role==='head'
       ?`Effort فقط برای واحد «${state.deptScope?.departments?.join('، ')||'واحد شما'}» تغییر می‌کند؛ مقیاس ۱ تا ۱۰.`
-      :state.role==='management'?'Value هر نوع فعالیت به‌صورت سراسری تنظیم می‌شود؛ مقیاس فعلی ۱ تا ۷ است. Effort را رییس هر واحد تعیین می‌کند.'
+      :state.role==='management'?'Value هر نوع فعالیت به‌صورت سراسری تنظیم می‌شود؛ مقیاس فعلی ۱ تا ۱۰ است. Effort را رییس هر واحد تعیین می‌کند.'
       :'Value برای همهٔ واحدهاست. برای تنظیم Effort، ابتدا واحد را انتخاب کنید.';
     renderActivityScores();
   }catch(e){if(current()) $('#scoresTable').innerHTML=emptyBox('دریافت فهرست امتیازها ناموفق بود: '+e.message);}
@@ -2255,17 +2255,17 @@ function renderActivityScores(){
   const rows=(state.activityScores||[]).filter(r=>!term||`${r.general_fa} ${r.specific_title||''}`.toLocaleLowerCase('fa').includes(term));
   if(!rows.length){$('#scoresTable').innerHTML=emptyBox('نوع فعالیتی با این جست‌وجو پیدا نشد.');return;}
   const canEffort=state.role==='head'||(state.role==='admin'&&Boolean(Number($('#scoreDepartment').value))),canValue=['management','admin'].includes(state.role);
-  $('#scoresTable').innerHTML=`<p class="hint">${faN(rows.length)} نوع فعالیت</p><table><thead><tr><th>نوع فعالیت</th>${canEffort?'<th>Effort · ۱ تا ۱۰</th>':''}<th>Value · ۱ تا ۷</th></tr></thead><tbody>${rows.map(r=>{
+  $('#scoresTable').innerHTML=`<p class="hint">${faN(rows.length)} نوع فعالیت</p><table><thead><tr><th>نوع فعالیت</th>${canEffort?'<th>Effort · ۱ تا ۱۰</th>':''}<th>Value · ۱ تا ۱۰</th></tr></thead><tbody>${rows.map(r=>{
     const title=r.specific_title?`${r.general_fa} — ${r.specific_title}`:r.general_fa;
     const effortCell=canEffort?`<div class="score-edit"><input type="number" min="1" max="10" step="1" id="effortScore-${r.activity_id}" value="${Number(r.effort_score)}"><button type="button" class="ghost" data-score-action="effort" data-score-id="${r.activity_id}">ذخیره</button></div>`:`<span>${faN(r.effort_score??'—')}</span>`;
-    const valueCell=canValue?`<div class="score-edit"><input type="number" min="1" max="7" step="1" id="valueScore-${r.activity_id}" value="${Number(r.value_score)}"><button type="button" class="ghost" data-score-action="value" data-score-id="${r.activity_id}">ذخیره</button></div>`:`<span>${faN(r.value_score??'—')}</span>`;
+    const valueCell=canValue?`<div class="score-edit"><input type="number" min="1" max="10" step="1" id="valueScore-${r.activity_id}" value="${Number(r.value_score)}"><button type="button" class="ghost" data-score-action="value" data-score-id="${r.activity_id}">ذخیره</button></div>`:`<span>${faN(r.value_score??'—')}</span>`;
     return `<tr><td dir="auto">${esc(title)}</td>${canEffort?`<td>${effortCell}</td>`:''}<td>${valueCell}</td></tr>`;
   }).join('')}</tbody></table>`;
 }
 async function saveActivityScore(kind,id){
   if(!['effort','value'].includes(kind))return;
   const role=state.role,field=kind==='effort'?'effort':'value';
-  const input=$(`#${field}Score-${id}`),score=Number(input?.value),max=kind==='effort'?10:7;
+  const input=$(`#${field}Score-${id}`),score=Number(input?.value),max=10;
   if(!Number.isInteger(score)||score<1||score>max){$('#scoreMsg').className='msg err';$('#scoreMsg').textContent=`امتیاز باید عدد صحیح بین ۱ تا ${faN(max)} باشد.`;return;}
   const buttons=document.querySelectorAll(`[data-score-action="${kind}"][data-score-id="${id}"]`);buttons.forEach(b=>b.disabled=true);
   $('#scoreMsg').className='msg';$('#scoreMsg').textContent='در حال ذخیره…';
