@@ -1,7 +1,7 @@
 /* Service Worker — داشبورد عملکرد معاونت مهندسی */
 'use strict';
 
-const CACHE_NAME = 'engkpi-shell-v48';
+const CACHE_NAME = 'engkpi-shell-v49';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -19,7 +19,7 @@ const SHELL_ASSETS = [
   './admin-mobile.css',
   './document-matrix.css',
   './document-matrix.js',
-  './app.js?v=document-matrix48',
+  './app.js?v=matrix-admin49',
   './monthly-backup-word.js?v=hint24',
   './config.js?v=hint24',
   './manifest.webmanifest',

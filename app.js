@@ -105,7 +105,7 @@ const ROLE_LABEL={
   admin:'ادمین',expert:'کارشناس',head:'رئیس واحد',engineering_viewer:'معاون مدیر در امور مهندسی',
   management:'مدیر امور مهندسی',executive_viewer:'مدیرعامل',secretary:'منشی'
 };
-const ADMIN_TABS=['dash','review','scores','form','table','accounts','access','hours','catalog'];
+const ADMIN_TABS=['dash','review','scores','doc-matrix','form','table','accounts','access','hours','catalog'];
 function tabsForAccess(access){
   if(access.role==='admin') return ADMIN_TABS;
   if(access.role==='secretary') return ['catalog'];
