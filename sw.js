@@ -1,11 +1,11 @@
 /* Service Worker — داشبورد عملکرد معاونت مهندسی */
 'use strict';
 
-const CACHE_NAME = 'engkpi-shell-v52';
+const CACHE_NAME = 'engkpi-shell-v53';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=login-password51',
+  './style.css?v=deputy-table53',
   './management.css?v=hint24',
   './industry.css?v=hint24',
   './dashboard-design.css?v=design35',
@@ -19,7 +19,7 @@ const SHELL_ASSETS = [
   './admin-mobile.css',
   './document-matrix.css',
   './document-matrix.js',
-  './app.js?v=monthly-summary52',
+  './app.js?v=deputy-table53',
   './monthly-backup-word.js?v=hint24',
   './config.js?v=hint24',
   './manifest.webmanifest',

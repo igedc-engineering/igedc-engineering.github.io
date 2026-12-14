@@ -1942,11 +1942,11 @@ async function loadLeadershipReport(){
 
     documentReviewMatrix.addLeadershipTotals(content,data.organization);
     const columns=['نفرساعت','تعداد فعالیت','مدرک / موضوع'];
-    const measures=row=>[faN(row.hours),faN(row.activities),faN(row.documents)];
+    const measures=row=>[Number(row.hours),Number(row.activities),Number(row.documents)];
     if(data.units){
       const unitsTarget=showDesign?$('#leadershipFigures'):content;
       addScopedTable(unitsTarget,'عملکرد واحدها',['واحد','گزارش‌های نهایی',...columns],
-        data.units.map(u=>[u.name,faN(u.reports),...measures(u)]),'units');
+        data.units.map(u=>[u.name,Number(u.reports),...measures(u)]),'units');
     }
     if(data.people){
       const unitsVisible=state.permissions.includes('units');
@@ -1956,15 +1956,15 @@ async function loadLeadershipReport(){
     }
     for(const [key,title] of [['projects','پروژه‌ها'],['stakeholders','ذینفعان'],['activities','فعالیت‌ها'],['sources','منابع ثبت']]){
       if(state.permissions.includes(key)) addScopedTable(content,title,['عنوان',...columns,'ارزش','تلاش'],
-        (data[key]||[]).map(row=>[(key==='sources'?SRC_FA[row.name]:null)||row.name||'ثبت نشده',...measures(row),faN(row.value),faN(row.effort)]),key);
+        (data[key]||[]).map(row=>[(key==='sources'?SRC_FA[row.name]:null)||row.name||'ثبت نشده',...measures(row),Number(row.value),Number(row.effort)]),key);
     }
     if(data.details){
       const optional=[['activities','فعالیت','activity'],['projects','پروژه','project'],['stakeholders','ذینفع','stakeholder']]
         .filter(([key])=>state.permissions.includes(key));
       addScopedTable(content,'جزئیات فعالیت‌های نهایی',[
         ...optional.map(([,label])=>label),...(state.permissions.includes('sources')?['منبع']:[]),'نفرساعت','مدرک / موضوع','شماره نامه','تاریخ نامه','توضیحات'
-      ],data.details.map(row=>[...optional.map(([, ,key])=>row[key]),...(state.permissions.includes('sources')?[SRC_FA[row.source]||row.source]:[]),faN(row.hours),
-        faN(row.documents),letterNumberLabel(row),row.letter_date,row.notes]));
+      ],data.details.map(row=>[...optional.map(([, ,key])=>row[key]),...(state.permissions.includes('sources')?[SRC_FA[row.source]||row.source]:[]),Number(row.hours),
+        Number(row.documents),letterNumberLabel(row),row.letter_date,row.notes]));
     }
   }catch(e){if(current()) $('#leadershipMsg').textContent=e.message;}
 }
@@ -2004,9 +2004,67 @@ function addScopedTable(content,title,columns,rows,sectionKey=null){
   heading.textContent=title;
   const table=document.createElement('div');
   table.className='tblwrap';
-  table.innerHTML=managementTable(columns,rows.map(row=>row.map(value=>esc(value??'—'))),'داده‌ای برای نمایش وجود ندارد.');
+  const displayRows=rows.map(row=>row.map(value=>typeof value==='number'?faN(value):value??'—'));
+  table.innerHTML=managementTable(columns,displayRows.map(row=>row.map(esc)),'داده‌ای برای نمایش وجود ندارد.');
   section.append(heading,table);
+  if(state.role==='engineering_viewer'&&rows.length){
+    enableScopedTableControls(section,table.querySelector('table'),title,rows,displayRows);
+  }
   content.append(section);
+}
+
+function enableScopedTableControls(section,table,title,rows,displayRows){
+  const searchKey=value=>personSearchKey(value).replace(/٬/g,'').replace(/٫/g,'.');
+  const collator=new Intl.Collator('fa',{numeric:true,sensitivity:'base'});
+  const tbody=table.tBodies[0];
+  const entries=Array.from(tbody.rows,(element,index)=>({
+    element,values:rows[index],key:searchKey(displayRows[index].join(' '))
+  }));
+
+  const toolbar=document.createElement('div');
+  toolbar.className='scoped-table-tools';
+  const search=document.createElement('input');
+  search.type='search';
+  search.placeholder='جست‌وجو در جدول…';
+  search.setAttribute('aria-label','جست‌وجو در جدول '+title);
+  const status=document.createElement('span');
+  status.className='hint';
+  status.setAttribute('role','status');
+  toolbar.append(search,status);
+  section.insertBefore(toolbar,table.parentElement);
+
+  search.oninput=()=>{
+    const terms=searchKey(search.value).split(/\s+/).filter(Boolean);
+    let visible=0;
+    for(const entry of entries){
+      entry.element.hidden=!terms.every(term=>entry.key.includes(term));
+      if(!entry.element.hidden) visible++;
+    }
+    status.textContent=visible?`${faN(visible)} از ${faN(entries.length)} ردیف`:'نتیجه‌ای پیدا نشد.';
+  };
+
+  const headers=Array.from(table.tHead.rows[0].cells);
+  headers.forEach((header,index)=>{
+    const numeric=rows.some(row=>typeof row[index]==='number');
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='scoped-sort-button';
+    button.textContent=header.textContent;
+    header.replaceChildren(button);
+    button.onclick=()=>{
+      const previous=header.getAttribute('aria-sort');
+      const ascending=previous?previous==='descending':!numeric;
+      headers.forEach(cell=>cell.removeAttribute('aria-sort'));
+      header.setAttribute('aria-sort',ascending?'ascending':'descending');
+      const direction=ascending?1:-1;
+      const sorted=[...entries].sort((a,b)=>{
+        const left=a.values[index], right=b.values[index];
+        if(numeric) return direction*(left-right);
+        return direction*collator.compare(searchKey(left),searchKey(right));
+      });
+      tbody.append(...sorted.map(entry=>entry.element));
+    };
+  });
 }
 
 const LEVEL_ROLES=['expert','head','engineering_viewer','management','executive_viewer'];
