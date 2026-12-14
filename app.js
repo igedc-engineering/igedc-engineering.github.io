@@ -467,6 +467,63 @@ function roster(){ // تعداد افراد فعال (با اعمال فیلتر
 /* ================= نمودارهای خوانا (HTML + SVG سفارشی) ================= */
 function emptyBox(msg){ return `<div class="empty">${esc(msg)}</div>`; }
 
+function departmentCapacityChart(rows,{period,hoursLabel}){
+  if(!rows.length) return emptyBox('داده‌ای برای مقایسهٔ بار و ظرفیت وجود ندارد.');
+
+  const maximum=Math.max(1,...rows.map(row=>Math.max(row.v,row.capacity)));
+  const approxStep=Math.max(1,maximum/6);
+  const magnitude=10**Math.floor(Math.log10(approxStep));
+  const step=[1,2,2.5,5,10].find(value=>value*magnitude>=approxStep)*magnitude;
+  const ticks=Math.ceil(maximum/step);
+  const limit=ticks*step;
+  const left=198, right=748, top=10, rowHeight=51;
+  const bottom=top+rows.length*rowHeight;
+  const width=830, height=bottom+29;
+  const x=value=>left+(right-left)*value/limit;
+  const axis=Array.from({length:ticks+1},(_,index)=>{
+    const value=index*step, position=x(value);
+    return `<line x1="${position}" x2="${position}" y1="${top}" y2="${bottom}"></line>
+      <text x="${position}" y="${bottom+19}" text-anchor="middle">${faN(value)}</text>`;
+  }).join('');
+  const series=[
+    {key:'v',label:hoursLabel,kind:'load'},
+    {key:'capacity',label:'ظرفیت مبنا',kind:'baseline'}
+  ];
+  const bars=rows.map((row,index)=>{
+    const y=top+index*rowHeight;
+    return `<g><title>${esc(row.t)} · ${esc(hoursLabel)} ${faN(row.v)} · ظرفیت مبنا ${faN(row.capacity)} ساعت · ${actLabel(row.n)}</title>
+      <text class="capacity-name" x="${left-12}" y="${y+20}" text-anchor="end">${esc(trunc(row.t,24))}</text>
+      <text class="capacity-count" x="${left-12}" y="${y+36}" text-anchor="end">${actLabel(row.n)}</text>
+      ${series.map(({key,kind},i)=>{
+        const value=row[key], barY=y+4+i*16;
+        return `<rect class="capacity-${kind}" x="${left}" y="${barY}" width="${x(value)-left}" height="15"></rect>
+          <text class="capacity-value" x="${x(value)+7}" y="${barY+12}" text-anchor="start">${faN(value)}</text>`;
+      }).join('')}
+    </g>`;
+  }).join('');
+  const legend=series.map(({label,kind})=>`<span><i class="capacity-${kind}" aria-hidden="true"></i>${esc(label)}</span>`).join('');
+  const lead=rows[0];
+  const ratio=lead.capacity>0?`، معادل ${faN(100*lead.v/lead.capacity)}٪ ظرفیت`:'';
+  return `<div class="capacity-compare">
+    <aside class="capacity-notes">
+      <h4>مبنای مقایسه</h4><p>تعداد افراد فعال در محدودهٔ انتخاب‌شده × ۱۸۰ ساعت در ماه</p>
+      ${lead.v>0?`<h4>${esc(lead.t)}</h4><p>${faN(lead.v)} ساعت از ${faN(lead.capacity)} ساعت ظرفیت مبنا${ratio}</p>`:''}
+      <p class="capacity-note">پوشش گزارش‌دهی را هنگام تفسیر ظرفیت در نظر بگیرید.</p>
+    </aside>
+    <figure class="capacity-figure">
+      <figcaption>${esc(hoursLabel)} و ظرفیت مبنا · ${esc(period)}</figcaption>
+      <div class="capacity-scroll" tabindex="0" aria-label="پیمایش نمودار بار و ظرفیت">
+        <svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="بار دپارتمان‌ها در مقابل ظرفیت">
+          <desc>${rows.map(row=>`${esc(row.t)}: ${faN(row.v)} ساعت کار و ${faN(row.capacity)} ساعت ظرفیت`).join('؛ ')}</desc>
+          <g class="capacity-axis">${axis}<line x1="${left}" x2="${right}" y1="${bottom}" y2="${bottom}"></line></g>
+          ${bars}
+        </svg>
+      </div>
+      <div class="capacity-legend">${legend}</div>
+    </figure>
+  </div>`;
+}
+
 /* نوار افقی RTL — اعداد همیشه در جلو (بیرونِ سرِ) میله؛ تعداد فعالیت در کنار نفرساعت */
 function hbar(data, opt={}){
   if(!data.length) return emptyBox('داده‌ای برای نمایش نیست');
@@ -805,17 +862,22 @@ function render(){
     pieOptions:{center:subPct,centerSuffix:'%',centerLabel:'درصد گزارش‌دهی'}});
 
   // ---- دپارتمان‌ها ----
-  const deptAgg={};
-  logs.forEach(l=>{
-    const d=l.employee? l.employee.department.name_fa:'—';
-    if(!deptAgg[d]) deptAgg[d]={hours:0,count:0};
-    deptAgg[d].hours+=Number(l.hours)||0; deptAgg[d].count+=countOf(l);
+  const deptGroups=new Map();
+  const deptRow=name=>{
+    if(!deptGroups.has(name)) deptGroups.set(name,{t:name,v:0,n:0,capacity:0});
+    return deptGroups.get(name);
+  };
+  rk.forEach(person=>{deptRow(person.department.name_fa).capacity+=180;});
+  logs.forEach(log=>{
+    const row=deptRow(log.employee?.department.name_fa||'—');
+    row.v+=Number(log.hours)||0;
+    row.n+=countOf(log);
   });
-  const deptData=Object.entries(deptAgg).sort((a,b)=>b[1].hours-a[1].hours).map(([d,a])=>{
-    const head=data.personnel.filter(p=>p.active&&p.department.name_fa===d).length;
-    return {t:d, v:a.hours, n:a.count, sub:`${faN(percent(a.hours,hours))}٪ از کل · ظرفیت ${fmt(head*180)} ساعت · ${head} نفر`};
+  const deptData=[...deptGroups.values()].sort((a,b)=>b.v-a.v);
+  $('#chDept').innerHTML=departmentCapacityChart(deptData,{
+    period:`${FA_MONTHS[m-1]} ${y}${state.demo?' · '+demoPeriodLabel(state.month):''}`,
+    hoursLabel:officialManagement()?'نفرساعت نهایی':'نفرساعت ثبت‌شده'
   });
-  renderSelectableChart('chDept',deptData,{barOptions:{labelW:240,rowH:38}});
 
   // ---- Value-Effort ----
   const vePeriods=state.demo?DEMO_MONTHS:[...new Set([...data.logs,...data.submissions].map(periodKey))].sort((a,b)=>a-b);
@@ -2041,11 +2103,13 @@ async function loadLeadershipCharts(container,data,period,departmentId,personId,
         center:Math.round(percent(submitted,eligible)),centerSuffix:'%',centerLabel:'درصد گزارش‌دهی'
       }},['pie','bar']);
     }
-    if(data.units){
-      addChart('بار دپارتمان‌ها در مقابل ظرفیت (۱۸۰ ساعت/نفر)',byHours(data.units.map(row=>({
-        t:row.name,v:row.hours,n:row.activities,
-        sub:`ظرفیت ${faN((charts.capacity?.[row.id]??0)*180)} ساعت`
-      }))),{},['bar','pie'],true);
+    if(data.units&&charts.capacity){
+      const capacityCard=document.createElement('section');
+      capacityCard.className='card c3 capacity-card';
+      capacityCard.innerHTML='<h3>بار دپارتمان‌ها در مقابل ظرفیت</h3>'+departmentCapacityChart(byHours(data.units.map(row=>({
+        t:row.name,v:Number(row.hours),n:Number(row.activities),capacity:(charts.capacity[row.id]??0)*180
+      }))),{period:`${FA_MONTHS[period%100-1]} ${Math.floor(period/100)}`,hoursLabel:'نفرساعت نهایی'});
+      container.append(capacityCard);
     }
     if(charts.points){
       const points=charts.points.map(row=>({t:row.title,x:row.value,y:row.effort,h:Number(row.hours),n:Number(row.activities)}));
