@@ -1864,6 +1864,7 @@ async function openLeadershipReport(){
   $('#tab-leadership > .card').classList.toggle('leadership-header',design);
   $('#leadershipTitle').textContent=ROLE_LABEL[state.role];
   $('#leadershipContent').replaceChildren();
+  $('#approveMonthlySummary').hidden=true;
   const date=new Intl.DateTimeFormat('en-US-u-ca-persian',{timeZone:'Asia/Tehran',year:'numeric',month:'numeric'})
     .formatToParts(new Date());
   const year=Number(date.find(p=>p.type==='year').value), month=Number(date.find(p=>p.type==='month').value);
@@ -1884,6 +1885,9 @@ async function loadLeadershipReport(){
   const request=++leadershipRequest, scope=state.demoScope, value=Number($('#leadershipPeriod').value);
   const unit=$('#leadershipUnit'), person=$('#leadershipPerson'), content=$('#leadershipContent');
   const departmentId=Number(unit.value)||null, personId=Number(person.value)||null;
+  const approveButton=$('#approveMonthlySummary');
+  approveButton.hidden=true;
+  approveButton.onclick=null;
   content.replaceChildren();
   if(!value) return;
   $('#leadershipMsg').textContent='در حال دریافت گزارش…';
@@ -1893,7 +1897,33 @@ async function loadLeadershipReport(){
       p_year:Math.floor(value/100),p_month:value%100,p_department:departmentId,p_employee:personId
     });
     if(!current()) return;
-    $('#leadershipMsg').textContent='';
+    const message=$('#leadershipMsg');
+    message.textContent='';
+    if(data.awaiting_monthly_approval){
+      message.textContent='گزارش این ماه پس از تأیید معاون مدیر در امور مهندسی نمایش داده می‌شود.';
+      return;
+    }
+    if(data.monthly_approval){
+      const {approved,revision}=data.monthly_approval;
+      message.textContent=approved?'گزارش این ماه تأیید شده و برای مدیر و مدیرعامل قابل مشاهده است.':
+        revision?'گزارش این ماه در انتظار تأیید معاون است.':'هنوز گزارش تأییدشده‌ای برای این ماه وجود ندارد.';
+      approveButton.hidden=approved||!revision;
+      approveButton.disabled=false;
+      approveButton.onclick=async ()=>{
+        if(!current()||approveButton.disabled) return;
+        if(!window.confirm('گزارش این ماه برای مدیر و مدیرعامل منتشر شود؟')) return;
+        approveButton.disabled=true;
+        try{
+          await rpc('kpi_approve_monthly_summary',{p_year:Math.floor(value/100),p_month:value%100,p_revision:revision});
+          if(current()) await loadLeadershipReport();
+        }catch(e){
+          if(current()){
+            message.textContent=e.message;
+            approveButton.disabled=false;
+          }
+        }
+      };
+    }
     if(data.units&&!departmentId) fillSelect('#leadershipUnit',[{v:'',t:'همه واحدها'},...data.units.map(u=>({v:u.id,t:u.name}))],'');
     if(data.people&&!personId) fillSelect('#leadershipPerson',[{v:'',t:'همه نفرات'},...data.people.map(p=>({v:p.id,t:p.name}))],'');
 
@@ -1961,7 +1991,7 @@ function renderLeadershipSummary(content,data,period){
     .map(([key,label])=>`<a href="#leadership-section-${key}">${label}</a>`).join('');
   content.innerHTML=`<section class="leadership-banner"><h2>عملکرد ${month} ${faN(year)}</h2><p>گزارش‌های نهایی معاونت مهندسی</p></section>
     <section class="leadership-kpis" aria-label="شاخص‌های عملکرد">${mainCards}</section>
-    <p class="leadership-pending">${faN(summary.pending_reports)} گزارش در انتظار بررسی · ${faN(summary.pending_hours)} نفرساعت در صف</p>
+
     ${links?`<nav class="leadership-sections" aria-label="بخش‌های گزارش">${links}</nav>`:''}
     <div class="leadership-figures" id="leadershipFigures"><section class="card"><h3>روند نفرساعت نهایی</h3>
     ${trend.some(row=>row.v!=null)?vbar(trend):emptyBox('در این بازه گزارش نهایی ثبت نشده است.')}</section></div>`;
