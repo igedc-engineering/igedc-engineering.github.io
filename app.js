@@ -657,7 +657,10 @@ function bubbles(pts){
 
 /* ================= رندر داشبورد ================= */
 function renderSelectableChart(id,rows,options={}){
-  const selected=$(`#${id}View`).value;
+  $(`#${id}`).innerHTML=selectableChartMarkup($(`#${id}View`).value,rows,options);
+}
+
+function selectableChartMarkup(selected,rows,options={}){
   const {unit=' ساعت',vertical=false,axisUnit='نفرساعت',colors,bubbleRows,barOptions={},pieOptions={}}=options;
   let html;
   if(selected==='bubble'){
@@ -673,8 +676,7 @@ function renderSelectableChart(id,rows,options={}){
     const colored=colors?rows.map((row,i)=>({...row,c:colors[i%colors.length]})):rows;
     html=hbar(colored,{unit,...barOptions});
   }
-  const target=$(`#${id}`);
-  target.innerHTML=html;
+  return html;
 }
 
 function monthlyValueEffort(logs,periods){
@@ -895,13 +897,13 @@ function tally(rows){
 /* متن کنار نفرساعت: «۸۴ فعالیت» */
 const actLabel=n=>`${faN(n)} فعالیت`;
 
-function renderPriorities(items,hours){
+function renderPriorities(items,hours,target=$('#priorityGrid')){
   const groups=QUADRANTS.map(q=>{
     const group=items.filter(p=>p.x>=1&&p.x<=10&&p.y>=1&&p.y<=10&&q.match(p.x,p.y)).sort((a,b)=>b.h-a.h);
     return {...q,count:group.length,hours:group.reduce((s,p)=>s+p.h,0),
       events:group.reduce((s,p)=>s+(p.n||0),0),leading:group.find(p=>p.h>0)?.t};
   });
-  $('#priorityGrid').innerHTML=groups.map(q=>`<div class="priority-tile"><strong>${esc(q.t)}</strong><div class="measure">${faN(q.hours)} ساعت · ${faN(percent(q.hours,hours))}٪</div><div class="measure-count">${faN(q.events)} فعالیت · ${faN(q.count)} گروه فعالیت</div><small>${esc(q.action)}</small>${q.leading?`<small>بیشترین بار: ${esc(q.leading)}</small>`:''}</div>`).join('');
+  target.innerHTML=groups.map(q=>`<div class="priority-tile"><strong>${esc(q.t)}</strong><div class="measure">${faN(q.hours)} ساعت · ${faN(percent(q.hours,hours))}٪</div><div class="measure-count">${faN(q.events)} فعالیت · ${faN(q.count)} گروه فعالیت</div><small>${esc(q.action)}</small>${q.leading?`<small>بیشترین بار: ${esc(q.leading)}</small>`:''}</div>`).join('');
   return groups;
 }
 
@@ -1948,6 +1950,13 @@ async function loadLeadershipReport(){
     }
 
     documentReviewMatrix.addLeadershipTotals(content,data.organization);
+    if(['engineering_viewer','management','executive_viewer'].includes(state.role)){
+      const charts=document.createElement('section');
+      charts.className='grid';
+      charts.setAttribute('aria-label','نمودارهای گزارش');
+      content.append(charts);
+      loadLeadershipCharts(charts,data,value,departmentId,personId,current);
+    }
     const columns=['نفرساعت','تعداد فعالیت','مدرک / موضوع'];
     const measures=row=>[Number(row.hours),Number(row.activities),Number(row.documents)];
     if(data.units){
@@ -1975,6 +1984,105 @@ async function loadLeadershipReport(){
     }
   }catch(e){if(current()) $('#leadershipMsg').textContent=e.message;}
 }
+async function loadLeadershipCharts(container,data,period,departmentId,personId,current){
+  const byHours=rows=>rows.sort((a,b)=>b.v-a.v);
+  const addChart=(title,rows,options={},types=['bar','pie'],wide=false)=>{
+    const card=document.createElement('section');
+    card.className=wide?'card c3':'card';
+    const heading=document.createElement('div');
+    heading.className='chart-heading';
+    const name=document.createElement('h3');
+    name.textContent=title;
+    const label=document.createElement('label');
+    label.className='chart-view-control';
+    const choice=document.createElement('select');
+    choice.setAttribute('aria-label','نوع نمودار '+title);
+    const names={bar:'میله‌ای',pie:'دایره‌ای',bubble:'حبابی'};
+    choice.replaceChildren(...types.map(type=>new Option(names[type],type)));
+    label.append('نوع نمودار ',choice);
+    heading.append(name,label);
+    const chart=document.createElement('div');
+    chart.className='chart';
+    choice.onchange=()=>{chart.innerHTML=selectableChartMarkup(choice.value,rows,options);};
+    choice.onchange();
+    card.append(heading,chart);
+    container.append(card);
+  };
+
+  try{
+    const charts=state.permissions.some(p=>['organization','units','activities'].includes(p))
+      ? await rpc('kpi_leadership_charts',{
+        p_year:Math.floor(period/100),p_month:period%100,p_department:departmentId,p_employee:personId
+      }) : {};
+    if(!current()||charts.awaiting_monthly_approval) return;
+    if(charts.monthly){
+      const trend=charts.monthly.map(row=>({
+        t:FA_MONTHS[row.month-1],t2:row.year,v:row.hours,n:row.activities,
+        c:row.year*100+row.month===period?'#1d5bd8':'#9db8ec'
+      }));
+      addChart('روند ماهانه نفرساعت و تعداد فعالیت',trend,{vertical:true},['bar','pie'],true);
+      const fallback=$('#leadershipTrendFallback');
+      if(fallback) fallback.hidden=true;
+
+      const scoreTrend=charts.monthly.map(row=>({
+        key:row.year*100+row.month,value:row.value,effort:row.effort,
+        ratio:row.effort>0?row.value/row.effort:null
+      }));
+      const scoreCard=document.createElement('section');
+      scoreCard.className='card c3 ve-monthly';
+      scoreCard.innerHTML='<h3>روند ماهانهٔ ارزش و تلاش</h3>'+valueEffortChart(scoreTrend,period,false);
+      container.append(scoreCard);
+    }
+    if(charts.coverage){
+      const {eligible,submitted}=charts.coverage;
+      addChart('وضعیت گزارش‌دهی ماه',[
+        {t:'گزارش داده‌اند',v:submitted},{t:'گزارش نداده‌اند',v:eligible-submitted}
+      ],{unit:' نفر',colors:['#10b981','#f43f5e'],pieOptions:{
+        center:Math.round(percent(submitted,eligible)),centerSuffix:'%',centerLabel:'درصد گزارش‌دهی'
+      }},['pie','bar']);
+    }
+    if(data.units){
+      addChart('بار دپارتمان‌ها در مقابل ظرفیت (۱۸۰ ساعت/نفر)',byHours(data.units.map(row=>({
+        t:row.name,v:row.hours,n:row.activities,
+        sub:`ظرفیت ${faN((charts.capacity?.[row.id]??0)*180)} ساعت`
+      }))),{},['bar','pie'],true);
+    }
+    if(charts.points){
+      const points=charts.points.map(row=>({t:row.title,x:row.value,y:row.effort,h:Number(row.hours),n:Number(row.activities)}));
+      const priorities=document.createElement('section');
+      priorities.className='card c3';
+      const grid=document.createElement('div');
+      grid.className='priority-grid';
+      priorities.innerHTML='<h3>اولویت‌بندی ارزش و تلاش</h3>';
+      priorities.append(grid);
+      const groups=renderPriorities(points,Number(data.organization?.hours??points.reduce((total,row)=>total+row.h,0)),grid);
+      addChart('توزیع نفرساعت بر اساس ارزش و تلاش',groups.filter(row=>row.count).map(row=>({
+        t:row.t,v:row.hours,n:row.events
+      })),{bubbleRows:points},['bar','pie','bubble'],true);
+      container.append(priorities);
+    }
+    for(const [key,title] of [
+      ['activities','نفرساعت و تعداد فعالیت به تفکیک فعالیت'],
+      ['stakeholders','مقایسهٔ ذی‌نفعان'],
+      ['projects','مقایسهٔ پروژه‌ها'],
+      ['sources','سهم منابع ثبت']
+    ]){
+      if(!state.permissions.includes(key)) continue;
+      const rows=byHours((data[key]||[]).map(row=>({
+        t:(key==='sources'?SRC_FA[row.name]:null)||row.name||'ثبت نشده',v:row.hours,n:row.activities
+      })));
+      addChart(title,key==='sources'?rows:rows.slice(0,12),{},key==='sources'?['pie','bar']:['bar','pie'],key!=='sources');
+    }
+  }catch(e){
+    if(current()){
+      const note=document.createElement('p');
+      note.className='msg err';
+      note.textContent='دریافت نمودارها انجام نشد. '+e.message;
+      container.append(note);
+    }
+  }
+}
+
 function renderLeadershipSummary(content,data,period){
   const official=data.organization, summary=data.management_summary;
   const month=FA_MONTHS[period%100-1], year=Math.floor(period/100);
@@ -2000,7 +2108,7 @@ function renderLeadershipSummary(content,data,period){
     <section class="leadership-kpis" aria-label="شاخص‌های عملکرد">${mainCards}</section>
 
     ${links?`<nav class="leadership-sections" aria-label="بخش‌های گزارش">${links}</nav>`:''}
-    <div class="leadership-figures" id="leadershipFigures"><section class="card"><h3>روند نفرساعت نهایی</h3>
+    <div class="leadership-figures" id="leadershipFigures"><section class="card" id="leadershipTrendFallback"><h3>روند نفرساعت نهایی</h3>
     ${trend.some(row=>row.v!=null)?vbar(trend):emptyBox('در این بازه گزارش نهایی ثبت نشده است.')}</section></div>`;
 }
 function addScopedTable(content,title,columns,rows,sectionKey=null){
