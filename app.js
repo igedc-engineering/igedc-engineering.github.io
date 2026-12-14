@@ -2007,7 +2007,7 @@ function addScopedTable(content,title,columns,rows,sectionKey=null){
   const displayRows=rows.map(row=>row.map(value=>typeof value==='number'?faN(value):value??'—'));
   table.innerHTML=managementTable(columns,displayRows.map(row=>row.map(esc)),'داده‌ای برای نمایش وجود ندارد.');
   section.append(heading,table);
-  if(state.role==='engineering_viewer'&&rows.length){
+  if(rows.length&&['engineering_viewer','management','executive_viewer'].includes(state.role)){
     enableScopedTableControls(section,table.querySelector('table'),title,rows,displayRows);
   }
   content.append(section);
