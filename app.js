@@ -1803,9 +1803,13 @@ async function loadHeadReports(message=''){
       const outstanding=report.activities.filter(row=>!row.decision).length;
       summary.textContent=report.name+' ('+report.employee_no+')'+(role==='admin'?' · '+report.department:'')+
         ' · '+faN(outstanding)+' ردیف در انتظار بررسی';
+      const values=report.activities.map(row=>[
+        SRC_FA[row.source]||row.source,row.activity,row.project,row.stakeholder,
+        Number(row.hours),Number(row.count),letterNumberLabel(row),row.letter_date,row.notes,row.quality_reason,
+        row.decision==='approved'?'تأیید شد':row.decision==='rejected'?'رد شد':'در انتظار بررسی'
+      ]);
       const rows=report.activities.map((row,index)=>{
-        const cells=[SRC_FA[row.source]||row.source,row.activity,row.project,row.stakeholder,
-          fmt(row.hours),fmt(row.count),letterNumberLabel(row),row.letter_date,row.notes,row.quality_reason].map(v=>esc(v||'—'));
+        const cells=values[index].slice(0,-1).map(value=>esc(typeof value==='number'?fmt(value):value||'—'));
         if(row.decision==='approved') return [...cells,'تأیید شد'];
         if(row.decision==='rejected') return [...cells,`<span class="msg err">رد شد · ${esc(row.review_reason)}</span>`];
         return [...cells,`<div class="drow"><button type="button" class="ghost" data-review-row="${index}" data-decision="approved">تأیید ردیف</button><button type="button" class="ghost" data-review-row="${index}" data-decision="rejected">رد ردیف</button></div>`];
@@ -1819,6 +1823,9 @@ async function loadHeadReports(message=''){
       actions.innerHTML='<button type="button" class="primary" data-review-all data-decision="approved">تأیید همه</button>'+
         '<button type="button" class="ghost" data-review-all data-decision="rejected">رد همه</button>';
       block.append(summary,actions,table);
+      if(role==='head'&&values.length){
+        enableScopedTableControls(block,table.querySelector('table'),'فعالیت‌های '+report.name,values);
+      }
       const controls=block.querySelectorAll('[data-review-row], [data-review-all]');
       controls.forEach(button=>{
         button.onclick=async()=>{
@@ -2007,18 +2014,19 @@ function addScopedTable(content,title,columns,rows,sectionKey=null){
   const displayRows=rows.map(row=>row.map(value=>typeof value==='number'?faN(value):value??'—'));
   table.innerHTML=managementTable(columns,displayRows.map(row=>row.map(esc)),'داده‌ای برای نمایش وجود ندارد.');
   section.append(heading,table);
-  if(rows.length&&['engineering_viewer','management','executive_viewer'].includes(state.role)){
-    enableScopedTableControls(section,table.querySelector('table'),title,rows,displayRows);
+  if(rows.length&&['head','engineering_viewer','management','executive_viewer'].includes(state.role)){
+    enableScopedTableControls(section,table.querySelector('table'),title,rows);
   }
   content.append(section);
 }
 
-function enableScopedTableControls(section,table,title,rows,displayRows){
+function enableScopedTableControls(section,table,title,rows){
   const searchKey=value=>personSearchKey(value).replace(/٬/g,'').replace(/٫/g,'.');
   const collator=new Intl.Collator('fa',{numeric:true,sensitivity:'base'});
   const tbody=table.tBodies[0];
   const entries=Array.from(tbody.rows,(element,index)=>({
-    element,values:rows[index],key:searchKey(displayRows[index].join(' '))
+    element,values:rows[index],
+    key:searchKey([...Array.from(element.cells,cell=>cell.textContent),...rows[index]].join(' '))
   }));
 
   const toolbar=document.createElement('div');
