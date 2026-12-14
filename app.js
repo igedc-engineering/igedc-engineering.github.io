@@ -2997,18 +2997,27 @@ document.addEventListener('DOMContentLoaded', ()=>{
     finally{ button.disabled=false; }
   };
 
+  const authPass = $('#authPass');
+  const authPassToggle = $('#authPassToggle');
+  const setPasswordVisible = visible => {
+    authPass.type = visible ? 'text' : 'password';
+    authPassToggle.setAttribute('aria-label', visible ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور');
+  };
+  authPassToggle.onclick = () => setPasswordVisible(authPass.type === 'password');
+
   $('#btnLogin').onclick=async ()=>{
     const msg=$('#authMsg'); msg.className='msg'; msg.textContent='…';
     if($('#btnLogin').disabled) return;
     $('#btnLogin').disabled=true;
     try{
-      await login($('#authEmail').value.trim(), $('#authPass').value);
-      $('#authPass').value='';
+      setPasswordVisible(false);
+      await login($('#authEmail').value.trim(), authPass.value);
+      authPass.value='';
       await startApp();
     }catch(e){ clearSession(); showLogin(); msg.className='msg err'; msg.textContent='❌ '+e.message; }
     finally{ $('#btnLogin').disabled=false; }
   };
-  $('#authPass').onkeydown=e=>{ if(e.key==='Enter') $('#btnLogin').click(); };
+  authPass.onkeydown=e=>{ if(e.key==='Enter') $('#btnLogin').click(); };
 
   // وب‌اپلیکیشن قابل نصب (PWA + Service Worker + راهنمای iOS)
   if('serviceWorker' in navigator){
