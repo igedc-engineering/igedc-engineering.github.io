@@ -1,0 +1,30 @@
+#birthdayBanner[hidden] { display: none !important; }
+#birthdayBanner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  padding: 15px 20px;
+  margin: 14px auto;
+  width: calc(100% - 32px);
+  max-width: 1200px;
+  color: #153b39;
+  background: linear-gradient(125deg,#fff8e7,#f0faf7);
+  border: 1px solid #ddc88b;
+  border-inline-start: 5px solid #c89b36;
+  border-radius: 14px;
+}
+#birthdayBanner .birthday-icon {
+  display: grid; place-items: center; flex: 0 0 46px;
+  width: 46px; height: 46px; border-radius: 50%;
+  background: #fff0c6; font-size: 25px;
+}
+#birthdayBanner h2 { font-size: 16px; line-height: 1.7; margin: 0 0 2px; color: #153b39; }
+#birthdayBanner p { margin: 0; line-height: 1.9; font-size: 13px; color: #354a44; }
+#birthdayBanner #birthdayColleagues { margin-top: 4px; }
+@media (max-width: 600px) {
+  #birthdayBanner { margin: 10px auto; width: calc(100% - 20px); padding: 11px 13px; align-items: flex-start; gap: 10px; }
+  #birthdayBanner .birthday-icon { flex-basis: 36px; width: 36px; height: 36px; font-size: 21px; }
+  #birthdayBanner h2 { font-size: 15px; }
+}
+@media print { #birthdayBanner { display: none !important; } }
