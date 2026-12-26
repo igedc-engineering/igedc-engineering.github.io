@@ -28,3 +28,20 @@
   #birthdayBanner h2 { font-size: 15px; }
 }
 @media print { #birthdayBanner { display: none !important; } }
+
+/* Compact monthly birthdays inside the authenticated expert report form. */
+#monthlyBirthdays[hidden], #monthlyBirthdaysEmpty[hidden] { display: none !important; }
+#monthlyBirthdays {
+  box-sizing: border-box;
+  border: 1px solid #ddc88b;
+  border-inline-start: 4px solid #c89b36;
+  background: linear-gradient(125deg,#fffdf7,#f6fbf8);
+  margin-bottom: 12px;
+}
+#monthlyBirthdays h3 { color: #153b39; margin: 0 0 10px; font-size: 15px; }
+.monthly-birthday-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,215px),1fr)); gap: 8px; padding: 0; margin: 0; list-style: none; }
+.monthly-birthday-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border: 1px solid #e8dfc9; background: #fff; border-radius: 10px; }
+.monthly-birthday-list .birthday-person { color: #253b36; font-weight: 600; overflow-wrap: anywhere; min-width: 0; font-size: 13px; }
+.monthly-birthday-list .birthday-date { color: #705214; background: #fff3d2; border-radius: 7px; padding: 3px 8px; flex: 0 0 auto; font-size: 12px; white-space: nowrap; }
+#monthlyBirthdaysEmpty { margin: 0; }
+@media print { #monthlyBirthdays { display: none !important; } }
