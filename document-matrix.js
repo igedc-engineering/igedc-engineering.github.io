@@ -4,6 +4,7 @@ const documentReviewMatrix = (() => {
   let config=null, loading=null, request=0;
   const field=()=>$('#eDocumentType');
   const format=value=>faN(Number(value));
+  const canViewStandardHours=()=>state.role!=='expert';
 
   function isDocumentReview(){
     const activity=currentActivity();
@@ -32,13 +33,18 @@ const documentReviewMatrix = (() => {
     const current=config.rules.find(row=>row.project_type_code===project?.type&&row.document_type_code===code);
     const rate=saved?old.document_standard_hours:current?.standard_hours;
     if(!code){hint.textContent=projectType?`نوع پروژه · ${projectType.label}`:'این پروژه هنوز نوع‌بندی نشده است.';return;}
-    if(rate==null){hint.textContent=saved?'برای این ردیف نفرساعت معیار ذخیره نشده است.':
-      projectType?'برای این ترکیب هنوز معیار تعریف نشده است.':'این پروژه هنوز نوع‌بندی نشده است.';return;}
-    const value=saved?old.document_value:current.value_score;
-    const effort=saved?old.document_effort:current.effort_score;
-    const count=Number($('#eDocs').value)||0;
-    hint.textContent=`Value ${format(value)} · Effort ${format(effort)} · ${format(rate)} نفرساعت معیار برای هر مدرک`
-      +(count>0?` · مجموع معیار ${format(count*rate)} نفرساعت`:'');
+    const value=saved?old.document_value:current?.value_score;
+    const effort=saved?old.document_effort:current?.effort_score;
+    if(value==null||effort==null||(canViewStandardHours()&&rate==null)){
+      hint.textContent=saved?(canViewStandardHours()?'برای این ردیف معیار ذخیره نشده است.':'برای این ردیف امتیاز ذخیره نشده است.'):
+        projectType?'برای این ترکیب هنوز معیار تعریف نشده است.':'این پروژه هنوز نوع‌بندی نشده است.';return;
+    }
+    hint.textContent=`Value ${format(value)} · Effort ${format(effort)}`;
+    if(canViewStandardHours()){
+      const count=Number($('#eDocs').value)||0;
+      hint.textContent+=` · ${format(rate)} نفرساعت معیار برای هر مدرک`
+        +(count>0?` · مجموع معیار ${format(count*rate)} نفرساعت`:'');
+    }
   }
 
   function note(id,message,error=false){
@@ -158,7 +164,7 @@ const documentReviewMatrix = (() => {
     if(!row.document_type_code) return '';
     const label=config?.document_types.find(d=>d.code===row.document_type_code)?.label||row.document_type_code;
     const hours=row.document_standard_hours;
-    const standard=hours==null?'':` · معیار ${format(hours*row.doc_count)} نفرساعت`;
+    const standard=!canViewStandardHours()||hours==null?'':` · معیار ${format(hours*row.doc_count)} نفرساعت`;
     return `<div class="hint matrix-entry-summary"><span dir="ltr">${esc(label)}</span>${standard}</div>`;
   }
 
@@ -176,7 +182,7 @@ const documentReviewMatrix = (() => {
   }
 
   function addLeadershipTotals(target,organization){
-    if(organization?.document_standard_hours==null) return;
+    if(!canViewStandardHours()||organization?.document_standard_hours==null) return;
     const pane=document.createElement('section');
     pane.className='card';
     pane.innerHTML=totalMarkup(organization.document_actual_hours,organization.document_standard_hours);
