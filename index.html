@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="admin-feedback.css">
 <link rel="stylesheet" href="admin-mobile.css">
 <link rel="stylesheet" href="document-matrix.css">
-<link rel="stylesheet" href="birthday-greeting.css?v=birthday58">
+<link rel="stylesheet" href="birthday-greeting.css?v=monthly-birthday61">
 </head>
 <body>
 
@@ -294,6 +294,11 @@
 
 <!-- ============ تب فرم ورود ============ -->
 <main id="tab-form" class="tabpane">
+  <section class="card" id="monthlyBirthdays" aria-labelledby="monthlyBirthdaysTitle" hidden>
+    <h3 id="monthlyBirthdaysTitle">تولدهای این ماه</h3>
+    <ul id="monthlyBirthdaysList" class="monthly-birthday-list"></ul>
+    <p id="monthlyBirthdaysEmpty" class="hint" hidden>در این ماه تولدی ثبت نشده است.</p>
+  </section>
   <section class="card formcard">
     <h3>ثبت فعالیت ماهانه</h3>
     <p id="reportGreeting" class="hint" hidden></p>
@@ -673,6 +678,6 @@ admin2@company.ir | admin | رمزاختیاری"></textarea>
 <script src="app.js?v=row-review-projects59"></script>
 <script src="footer-verse.js?v=poets45" defer></script>
 <script src="admin-feedback.js" defer></script>
-<script src="birthday-greeting.js?v=birthday58" defer></script>
+<script src="birthday-greeting.js?v=monthly-birthday61" defer></script>
 </body>
 </html>
