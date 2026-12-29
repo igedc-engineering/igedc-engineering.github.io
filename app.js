@@ -2944,6 +2944,22 @@ function selectTab(tab){
   if(tab==='hours'){ loadHourSettings(); loadAdminHourRequests(); }
   if(tab==='scores') {$('#scoreMsg').textContent='';loadActivityScores();}
 }
+// This is a presentation-only pilot. Use the signed-in employee, never the
+// person selected in a report. No entry permissions or data change here.
+function setupEntryMethods(access){
+  const template=$('#entryMethodsTemplate');
+  if(!template || !state.tabs.includes('form') ||
+     !['expert','head'].includes(access.role) ||
+     ![10,20].includes(access.employee_id)) return;
+  const methods=template.content.firstElementChild.cloneNode(true);
+  methods.querySelector('#manualEntry').addEventListener('click',()=>{
+    const fields=$('#entryFields');
+    const project=$('#eProjectPicker');
+    fields.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    (project.disabled ? fields : project).focus({preventScroll:true});
+  });
+  template.after(methods);
+}
 async function startApp(access=null){
   resetUi();
   access=access||await rpc('kpi_access');
@@ -2968,6 +2984,7 @@ async function startApp(access=null){
   state.role=access.role; state.employeeId=access.employee_id; state.departmentId=access.department_id; state.employeeNo=access.employee_no||null;
   state.permissions=access.permissions||[];
   state.tabs=tabsForAccess(access);
+  setupEntryMethods(access);
   $('#catSecretaryNote').hidden=state.role!=='secretary';
   if(state.role==='admin'){
     $('#appRoot').classList.add('is-admin');
@@ -3004,6 +3021,7 @@ async function refreshAccessPolicy(){
   }
 }
 function resetUi(){
+  $('#entryMethods')?.remove();
   window.resetAdminFeedback?.();
   documentReviewMatrix.reset();
   adminMobileTables.disconnect();
